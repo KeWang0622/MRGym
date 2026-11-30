@@ -1,7 +1,8 @@
 """mrgym: a virtual MRI scanner for AI agents. The commands:
 
     mrgym --version                         package version and scanner engine
-    mrgym list                              registered environments by subject: kind of task, kind, levels, the stored gate
+    mrgym list                              registered environments by subject: kind (what is delivered), status, levels
+                                            (the claim levels are named where some are practice levels), the stored gate
     mrgym map                               the map: subjects x kinds of task, which physics is formed, which task asks for it
     mrgym demo                              one real episode on the scanner, printed as a transcript
     mrgym scan sequence=se tr_ms=500 ...    one scan of a phantom from the command line; writes a PNG
@@ -22,7 +23,8 @@
     mrgym manifest <suite>                  the frozen instance list of a suite (report, validation, public-test, smoke)
     mrgym serve ...                         the scanner as an HTTP service: agent plane, operator plane, tokens
     mrgym verify ...                        replay the log of a served episode against its head and score the deliverable
-    mrgym epoch keygen|new|run|reveal|verify   secrets, and the commitment of a held-out epoch (publish, later reveal, verify)
+    mrgym epoch keygen|new|run|reveal|verify   secrets, and the commitment of an epoch of secret instances (publish, later
+                                            reveal, verify); a split is a disjoint set of instances, not another distribution
     mrgym redteam <id> [--n 50]             the attack suite of an environment: expected against observed, per row
     mrgym qa acr [--field 3] [--fault F]    the ACR large-phantom tests on the virtual scanner, with or without a system fault
     mrgym records <id>                      the record table of a design family: best duration against the bound, per class
@@ -68,18 +70,40 @@ def _write_pngs(scanner, scan_index, out_dir, stem, regions=None):
 
 # ------------------------------------------------------------------ list / card / tools / check
 def list_rows() -> list[dict]:
-    """One row per registered id: the claim (``kind``), its levels and what the stored gate says per claim level."""
+    """One row per registered id: its status (``kind``), its levels by role (claim levels and practice levels,
+    ``gate.level_roles``), what the stored gate says per level it measured, whether that gate is stale (the verifier
+    changed after it, ``gate.stale``) and how the policies that show the id can be solved reach the image
+    (``gate.reference_access``: "tool-only" or "reads arrays")."""
     import mrgym
 
     from . import gate
     out = []
     for i in mrgym.list_envs():
         s, c = mrgym.spec(i), mrgym.card(i)
-        claim = gate.claim_levels(s) if s.family else []
-        g = c["gate"] if c["gate"] and c["gate"].get("engine") == mrgym.ENGINE_ID else None
-        out.append(dict(id=i, kind=s.kind, levels=list(s.levels), claim_levels=claim, practice_levels=[lv for lv in s.levels if s.family and lv not in claim],
+        gated = gate.claim_levels(s) if s.family else []
+        roles = gate.level_roles(s)
+        stale = gate.stale(i)
+        g = c["gate"] if c["gate"] and c["gate"].get("engine") == mrgym.ENGINE_ID and not stale else None
+        out.append(dict(id=i, kind=s.kind, levels=list(s.levels), claim_levels=[lv for lv, r in roles.items() if r == "claim"],
+                        practice_levels=[lv for lv, r in roles.items() if r == "practice"],
                         title=c["title"], status=c["status"], task_kind=c.get("task_kind"),
-                        gate=None if not s.family else {str(lv): ((g or {}).get("levels", {}).get(str(lv)) or {}).get("verdict") for lv in claim}))
+                        gate=None if not s.family else {str(lv): ((g or {}).get("levels", {}).get(str(lv)) or {}).get("verdict") for lv in gated},
+                        gate_stale=stale["why"] if stale else None, reference_access=gate.reference_access(s)))
+    return out
+
+
+def level_counts(rows=None) -> dict:
+    """How many levels the stored gates admit on this engine, by role, over the ids whose status is admitted:
+    ``ids``, ``claim`` (admitted claim levels), ``practice`` (admitted practice levels: the statement gives the method),
+    ``practice_not_gated`` (practice levels the gate does not measure). ``rows``: ``list_rows()``."""
+    out = dict(ids=0, claim=0, practice=0, practice_not_gated=0)
+    for r in list_rows() if rows is None else rows:
+        if r["kind"] != "admitted":
+            continue
+        out["ids"] += 1
+        out["claim"] += sum(r["gate"].get(str(lv)) == "admitted" for lv in r["claim_levels"])
+        out["practice"] += sum(r["gate"].get(str(lv)) == "admitted" for lv in r["practice_levels"])
+        out["practice_not_gated"] += sum(str(lv) not in r["gate"] for lv in r["practice_levels"])
     return out
 
 
@@ -97,7 +121,7 @@ def cmd_list(a):
     if a.flat:
         for r in rows:
             show(r)
-    else:                                               # by subject, with the kind of task beside each id (mrgym.physics_map)
+    else:                                               # by subject, with the kind beside each id (mrgym.physics_map)
         from . import physics_map
         by_id = {r["id"]: r for r in rows}
         for letter, title, ids in physics_map.groups():
@@ -106,6 +130,10 @@ def cmd_list(a):
                 show(by_id[env_id], f"{f'{number} {physics_map.kind(number).name}' if number else '-':<11}")
     for r in retired:
         print(f"{r['id']:24s} retired   last served by mrgym {r['last_version']}" + (f"; successor {r['successor']}" if r["successor"] else ""))
+    n = level_counts(rows)
+    print(f"Levels: (claim: ...) names the claim levels of an id; its other levels are practice levels (the statement gives the method).\n"
+          f"Stored gates on this engine, ids with status admitted: {n['ids']} ids, {n['claim']} claim levels and {n['practice']} practice "
+          f"levels admitted; {n['practice_not_gated']} more practice levels are outside the gate.")
     return 0
 
 
@@ -209,7 +237,7 @@ def cmd_demo(a):
         print(f"{a.id} is a sandbox: it has no scripted solution and no score. `mrgym play` operates it by hand; "
               "`mrgym demo --id Scanner/NoWrap-v1` plays a scored task.")
         return 1
-    level = a.level or spec.default_level
+    level = spec.default_level if a.level is None else a.level     # level 0 is a level: only an absent --level means the default
     env = mrgym.make(a.id, level=level, seed=a.seed, reveal_score=True)
     r = policies.run(env, a.policy)
     b = env.state()

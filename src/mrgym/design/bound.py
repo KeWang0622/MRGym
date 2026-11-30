@@ -389,13 +389,14 @@ def _bound(key: tuple, g_max: float, tx_scale: float, b1_peak, energy, raster_ms
     def cap(n):
         return min(u_max, gradient_cap(n, mask, tx_scale, b1_peak, energy, raster_ms))
 
-    def found(n):
+    def found(n):                                               # a polynomial fits the mask at the capped gradient; no pulse is built or checked
         return cap(n) > 0 and fits(n, mask, cap(n))
     hi = 8
     while not found(hi):
         hi *= 2
         if hi > MAX_SAMPLES:
-            raise ValueError("no pulse of up to 2048 samples meets this mask under these limits")
+            raise ValueError(f"the search found no polynomial of up to {MAX_SAMPLES} samples for this mask under these limits "
+                             "(the exchange did not converge: not a proof that none exists)")
     lo = hi // 2 if hi > 8 else 1                               # not found at lo (or lo = 1)
     while hi - lo > 1:
         mid = (lo + hi) // 2
@@ -427,7 +428,12 @@ def duration_bound(spec: dict, g_max_mt_m: float, tx_scale: float = 1.0, b1_peak
 
     ``samples``, ``duration_ms``; ``cells``: the certificates for ``samples - 1`` ([] when the slope or the energy alone
     decide); ``cap``: the precession up to which they reach; ``found_samples``: the smallest count at which the exchange
-    finds a polynomial (the bound is tight when the two are equal); ``limited_by``: gradient, rf or slope."""
+    finds a polynomial inside the mask at the capped gradient. When the two are equal the bound is attained by a
+    polynomial at that cap. That is a statement about the mask, not about a pulse within the RF limits: the cap of
+    statement 3 is not sharp, and where the RF power limit binds the shortest pulse known is longer (the pulse of
+    ``samples`` samples at the gradient limit can break the RF power limit although the two counts are equal).
+    ``limited_by``: the cap the PROOF used for ``samples - 1``: ``gradient`` (the gradient limit: the cap of statement 3
+    is not below it), ``rf`` (the cap of statement 3) or ``slope``. It does not say which limit binds a real pulse."""
     wide = 1 + TOLERANCE
     return dict(_bound(_key(spec), float(g_max_mt_m) * wide ** 2, float(tx_scale), None if b1_peak_ut is None else float(b1_peak_ut) * wide ** 2,
                        None if energy_ut2_ms is None else float(energy_ut2_ms) * wide ** 4, float(raster_ms)))
@@ -529,7 +535,8 @@ def equiripple_b(n: int, spec: dict, u: float, share=(1.0, 1.0)):
             raise ValueError("the gradient is too strong for the raster: the stop band starts beyond half the repeat distance")
         fit = best(n, m.on_circle(u), floor=FLOOR)
         if fit is None:
-            raise ValueError("too few samples for a slice profile")
+            raise ValueError("no profile found for this many samples at this gradient: too few samples, or several times more "
+                             "than the mask needs there (the generator's exchange fails: shorten the pulse or raise tbw)")
         if fit.worst <= 1.0:
             break
         widen *= 1.05 * max(1.0, math.sqrt(fit.worst))

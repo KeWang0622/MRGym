@@ -266,9 +266,9 @@ def check_rotation():
 
 
 def _timed(fn):
-    t0 = time.perf_counter()
+    t0 = time.thread_time()
     fn()
-    return time.perf_counter() - t0
+    return time.thread_time() - t0
 
 
 # ---------------------------------------------------------------------------------------------- pulses

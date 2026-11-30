@@ -20,7 +20,7 @@ encoding (`excitation`).
 | Gradients | 40 mT/m, 150 T/m/s per axis; lobes are played at 80 % of both |
 | RF, selective | Hann-windowed sinc, 128 samples: `fast` 1 ms with time-bandwidth product 2, `normal` 2 ms with 4, `sharp` 4 ms with 8, followed by a rephasing lobe of half the selection area; the slice gradient is calibrated per pulse, so that the full width at half maximum of the profile of a small flip angle is `slice_mm`; spin echo: 90° of that duration, 180° 1.5 times as long on a slice 1.5 times as thick; peak B1 at most 20 µT (a pulse that would exceed it is lengthened) |
 | RF, nonselective | hard excitation pulse 1 ms; spin echo 90° 2 ms and 180° 3 ms |
-| RF, other | adiabatic inversion 8 ms (not slice-selective); fat saturation 8 ms, ending 2 ms before the excitation pulse starts |
+| RF, other | adiabatic inversion 8 ms (not slice-selective); fat saturation: timed and charged as a pulse of 8 ms that ends 2 ms before the excitation pulse starts; its frequency band is an idealisation, sharper than a pulse of 8 ms can make it (section 5, topic `fat`) |
 | RF power limit | B1rms 3.0 µT at 3 T, 6.0 µT at 1.5 T; every plan shows the percentage used |
 | Time raster | 0.01 ms; requested times are rounded up to it |
 | Receive | one channel |
@@ -173,22 +173,29 @@ one column through the slice, and a 2D image is their sum. For small angles and 
 formula at a. Where the signal is not proportional to the flip angle it is not: the wings of the profile, where
 θ(z) passes the Ernst angle, contribute more than their share, so signal-against-flip-angle curves are flatter and
 shifted, and a method that inverts a formula for the flip angle or for T1 with the nominal angle is biased (two-angle
-T1 mapping reads tens of percent low). The profile can be computed from the pulse given in section 1 (a cascade of
-128 small rotations about the pulse axis, each between two half-steps of precession about z; per sub-pulse a spin at
-height z precesses by 2π x k x time-bandwidth product x (z / `slice_mm`) / 128, with the k of section 4); the scanner
-does not correct for it. The three pulses excite the same thickness at half maximum; they differ in how much signal
+T1 mapping reads tens of percent low). The profile can be computed from the pulse: a Hann-windowed sinc of 128
+samples (`fast` 1 ms with time-bandwidth product 2, `normal` 2 ms with 4, `sharp` 4 ms with 8), played as a cascade
+of 128 small rotations about the pulse axis, each between two half-steps of precession about z, and followed by a
+rephasing lobe of half the selection area; per sub-pulse a spin at height z precesses by 2π x k x time-bandwidth
+product x (z / `slice_mm`) / 128, with k = 1.197 (`fast`), 0.994 (`normal`), 1.000 (`sharp`). The scanner does not
+correct for it. The three pulses excite the same thickness at half maximum; they differ in how much signal
 comes from the transition outside it (about 21 %, 15 % and 7 % of a small-flip-angle signal for `fast`, `normal`
 and `sharp`) and in how the profile broadens with the flip angle. In `se` and `ir` the 180° pulse has a profile of its own on a slice 1.5 times
 as thick: a spin at height z contributes its transverse magnetisation times the refocusing efficiency at z, and
 its longitudinal magnetisation is inverted only in part, so the echo of a 2D slice is below the ideal value even
 with a perfect transmitter. The inversion pulse of `ir` is not slice-selective. With `excitation: nonselective`
 every voxel sees the same actual flip angle a (the nominal angle times the local transmit factor), without a slice
-profile, and the formulas below are what you receive.
+profile, and the formulas below are what you receive. A formula written with = holds to within 1 % of the largest
+signal of the scans compared, for a region inside one material and under the conditions the formula names (the rest
+is image formation: ringing and the neighbours of the region); a formula written with ≈ to 5 %; a formula for ideal
+spoiling from a TR of three T2.
 
 **Gradient echoes** (`spgr`, `afi`, `epi`) carry exp(-TE / T2*) with 1/T2* = 1/T2 + 1/T2', the phase +2π·Δf·TE
 (positive Δf, positive phase), and lose signal where the field changes through the slice, more for thick slices and
-long TE: with c cycles of phase across the slice thickness at the echo, the factor is sinc(c) x the pulse window at
-c / (time-bandwidth product) for a selective pulse, and nothing is left beyond c = half the time-bandwidth product.
+long TE: with c cycles of phase across the slice thickness at the echo and c' = c / k (the k of the pulse: topic
+`cost`), the factor is sinc(c') · (1 + cos(2π c' / TBW)) / 2 for a selective pulse of time-bandwidth product TBW, and
+nothing is left beyond c' = TBW / 2; with `excitation: nonselective` it is exp(-(π c)² / (4 ln 2)), a Gaussian
+partition.
 
 **Spin echoes** (`se`, `ir`) carry exp(-TE / T2); static dephasing is refocused at the echo centre.
 
@@ -226,35 +233,60 @@ state changes with both.
 
 **`ir`: inversion recovery.** Adiabatic inversion (insensitive to the transmit factor, efficiency κ slightly below 1),
 delay TI, then the spin echo above. The signal is signed: a negative signal has the phase of a positive signal of
-the same region plus π. A phase value alone gives no sign (section 6, topic `outputs`). For TR much longer than
-T1 and ideal pulses, S = M0 · (1 - (1 + κ) E(TI)) · exp(-TE / T2); at finite TR the magnetisation before the inversion
-has recovered only for TR - TI - TE/2.
+the same region plus π. A phase value alone gives no sign (topic `outputs`). For TR much longer than
+T1 and ideal pulses, S = M0 · (1 - (1 + κ) E(TI)) · exp(-TE / T2). At a finite TR, with ideal pulses,
+
+    S = M0 · (1 - (1 + κ) E(TI) + 2 κ E(TR - TE/2) - κ E(TR)) · exp(-TE / T2),
+
+and for one column through the slice with the excitation angle θ and the refocusing efficiency ρ (the refocusing
+pulse turns the longitudinal magnetisation into 1 - 2ρ times itself; hard pulses: θ = a, ρ = sin² a)
+
+    S = M0 · sin θ · ρ · (1 - (1 + κ) E(TI) + 2 κ ρ E(TR - TE/2) + κ (1 - 2 ρ) E(TR)) / (1 + κ (1 - 2 ρ) cos θ · E(TR)) · exp(-TE / T2).
+
+So at one TR and one TE the signal, also of a 2D slice, is exactly S(TI) = A - B · E(TI): T1 follows from inversion
+times measured at ONE repetition time. Between repetition times A and B change with θ and ρ through the slice: there
+the ideal-pulse formula is off by up to 4 % of the largest signal on a 2D slice (TR 800 and 6000 ms, transmit factor
+0.88 to 1.12; most at a low transmit factor), and a T1 fitted with it across repetition times by more.
 
 **`bssfp`: balanced steady-state free precession.** All gradients are balanced, so the steady state depends on the
 phase by which a spin runs ahead of the RF pulse per TR, θ = 2π·Δf·TR - `phase_cycle_deg` (the spin gains 2π·Δf·TR,
 the phase of the pulse advances by `phase_cycle_deg`):
 
-    S = M0 (1 - E1) sin a (1 - E2 exp(-iθ)) / (C cos θ + D),  C = E2 (E1 - 1)(1 + cos a),  D = (1 - E1 cos a) - (E1 - cos a) E2²
+    S = M0 (1 - E1) sin a (1 - E2 exp(-iθ)) / (C cos θ + D) · exp(-TE / T2),  C = E2 (E1 - 1)(1 + cos a),  D = (1 - E1 cos a) - (E1 - cos a) E2²
 
-with E1 = exp(-TR / T1), E2 = exp(-TR / T2), read at TE = TR / 2. The signal is high over a band of off-resonance
+with E1 = exp(-TR / T1), E2 = exp(-TR / T2) and TE = TR / 2, where the echo is read: the last factor is the decay
+from the pulse to the echo (the formula gives the magnitude; the phase of the echo also holds half a TR of
+precession). The signal is high over a band of off-resonance
 and collapses where θ is a whole number of turns, Δf = (m + `phase_cycle_deg` / 360°) / TR: dark bands in an
 inhomogeneous field, at (m + 1/2) / TR for the default phase cycle of 180°. A larger phase cycle moves the bands
 towards higher frequency.
 
-**Fat saturation.** A spectrally selective pulse before every excitation removes a fraction (the efficiency) of the
-longitudinal magnetisation of every resonance line within a band around its centre frequency (edges about 8 Hz
-soft). The centre is meant to sit on the main fat line; on a given system it can miss it, and where the field is off
+**Fat saturation.** An idealised frequency-selective saturation before every excitation: it multiplies the
+longitudinal magnetisation of every resonance line by q = 1 - efficiency x band, where band is 1 for a line inside
+a band of 1.3 ppm (166 Hz at 3 T, 83 Hz at 1.5 T) around the centre frequency of the saturation and 0 outside, with
+the edge
+
+    band = 1 / (1 + exp((|f - centre| - width / 2) / 4 Hz))
+
+for a line at the frequency f: from 90 % to 10 % within 18 Hz at either field strength. This is a declared
+idealisation, not the profile of a pulse. The console times and charges a pulse of 8 ms, and no pulse of 8 ms has
+this band: a rectangular one saturates over 108 Hz at half height with an edge of 68 Hz and side lobes, a
+Hann-windowed sinc over 191 Hz with an edge of 129 Hz. The edge served is four to seven times sharper, and the
+band at 1.5 T is narrower than such a pulse can make it; on a scanner lines near the edge of the band are
+saturated in part. The centre is meant to sit on the main fat line; on a given system it can miss it, and where the field is off
 resonance the lines themselves move. `fatsat_offset_hz` shifts the pulse. Two things follow. Fat is not one line:
 of the six lines of the spectrum used here (-3.80, -3.40, -2.60, -1.94, -0.39 and +0.60 ppm from water with 8.7,
 69.4, 12.8, 0.4, 3.9 and 4.8 % of the signal) a band of 1.3 ppm on the main line holds the first two, 78 %; the
-rest stays, and the two lines next to water can only be saturated together with water. And the pulse is played in
-every repetition, 7 ms before the centre of a 2 ms excitation (half the pulse, the 2 ms gap, half the excitation):
-a saturated line recovers during that time, and its steady state is not that of the unsaturated scan times a
-constant. With E = exp(-t / T1) and q = 1 - efficiency x band, ideal spoiling and a flip angle a,
+rest stays, and the two lines next to water can only be saturated together with water. And the saturation is played in
+every repetition, a time d before the centre of the excitation: with the default pulse
+7 ms before the centre of a 2 ms excitation (half the pulse, the 2 ms gap, half the excitation), 6.5 ms with `fast`
+and with the hard pulse of a gradient echo, 8 ms with `sharp`. A
+saturated line recovers during that time, and its steady state is not that of the unsaturated scan times a
+constant. With q as above, ideal spoiling and a flip angle a,
 
-    Mz at the excitation = (1 - E(7 ms) + q · E(7 ms) · (1 - E(TR - 7 ms))) / (1 - q · E(TR) · cos a)
+    Mz = (1 - E(d) + q · E(d) · (1 - E(TR - d))) / (1 - q · E(TR) · cos a)
 
-for a gradient echo; in a spin echo the same recovery follows the refocusing pulse. What fat saturation leaves
+at the excitation of a gradient echo (the signal is M0 · sin a · Mz); in a spin echo the same recovery follows the refocusing pulse. What fat saturation leaves
 therefore depends on TR, T1 and the flip angle; a ratio measured at one repetition time is not the ratio at another.
 
 **Adjustments.** `cf_shift_hz` moves the centre frequency of the scanner for one scan: every off-resonance falls by
@@ -318,6 +350,8 @@ magnitudes are not given.
 Not simulated: the approach to steady state (dummy cycles are charged and the data are served at the periodic
 state), relaxation during a pulse, the slab profile and slab wrap of the 3D mode, motion other than the periodic
 line modulation above (no inflow, nothing through the plane), more than one slice, more than one receive channel,
-parallel imaging, eddy currents, gradient non-linearity, magnetisation transfer. The scanner has never been
+parallel imaging, eddy currents, magnetisation transfer. The gradients are linear and calibrated unless the task says
+otherwise; where a task says they are not linear, positions are drawn at a scale that changes with the square of the distance
+from the isocentre, and the reconstruction does not correct it. The scanner has never been
 compared with data from a real MR scanner: it computes a stated model. `docs/physics/limits.md` gives the size of
 each simplification where it was measured.

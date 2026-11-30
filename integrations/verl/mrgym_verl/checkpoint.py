@@ -2,8 +2,8 @@
 
     trainer.checkpoint_callback_class=mrgym_verl.checkpoint.SyncCheckpoint
 
-A preemptible node loses its disk, so the copy is synchronous: ``on_save`` returns after the upload and only then
-writes ``<dest>/LATEST`` with the step number (``mrgym_verl.store.publish_checkpoint``). The launch script reads
+A preemptible node loses its disk, so the copy is synchronous: ``on_save`` returns after the upload, which writes the
+folder's manifest and only then ``<dest>/LATEST`` with the step number (``mrgym_verl.store.publish_checkpoint``). The launch script reads
 ``LATEST`` on a fresh disk, pulls that folder into ``trainer.default_local_dir`` and lets
 ``trainer.resume_mode=auto`` pick it up. The curriculum's state file is copied into the checkpoint folder first, so
 a checkpoint carries the sampler it was trained with.
@@ -31,4 +31,5 @@ class SyncCheckpoint(CheckpointCallback):
         t0 = time.time()
         instances.snapshot_state(checkpoint_dir)
         latest = store.publish_checkpoint(checkpoint_dir, dest, int(global_step))
-        print(f"[mrgym] step {global_step}: checkpoint copied to {dest} ({latest['files']} file(s), {time.time() - t0:.1f} s)", flush=True)
+        print(f"[mrgym] step {global_step}: checkpoint {'copied' if latest['published'] else 'NOT copied in full'} to {dest} "
+              f"({latest['files']} file(s), {time.time() - t0:.1f} s)", flush=True)

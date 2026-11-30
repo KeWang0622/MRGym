@@ -103,7 +103,7 @@ class Sim:
         instances.snapshot_state(folder)
         if self.dest:
             latest = store.publish_checkpoint(folder, self.dest, self.step)
-            print(f"[mrgym] step {self.step}: checkpoint copied to {self.dest} ({latest['files']} file(s))", flush=True)
+            print(f"[mrgym] step {self.step}: checkpoint {'copied' if latest['published'] else 'NOT copied in full'} to {self.dest} ({latest['files']} file(s))", flush=True)
 
     # ------------------------------------------------------------------ rollouts
     def _play(self, job: dict) -> dict:

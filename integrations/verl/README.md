@@ -21,9 +21,12 @@ registered id. The seed and the episode config never enter a tool description, a
 | `mrgym_verl/episode.py` | One episode, turn by turn, for whoever owns the model call: `mrgym.agents.runner.play_model` cut at the model call (a test compares the two). Writes records in the runner's schema. No trainer imported |
 | `mrgym_verl/agent_loop.py` | verl `AgentLoopBase` subclass, registered as `mrgym_agent`: token-in / token-out, mask 1 on sampled tokens only |
 | `mrgym_verl/instances.py` | Dataset rows (`train` placeholders, `dev`, `test`) and the curriculum hook (`mrgym.curriculum.RowHook` with a state file; a named Ray actor inside verl) |
-| `mrgym_verl/checkpoint.py`, `store.py` | Checkpoint callback: every `global_step_N` leaves the node before `LATEST` is written; `s3://` or a directory |
+| `mrgym_verl/checkpoint.py`, `store.py` | Checkpoint callback: every `global_step_N` leaves the node, then its manifest (files and sizes), then `LATEST`; the mirror of a folder uploads in the same order; a restore checks the manifest and falls back to the newest complete checkpoint; `s3://` or a directory |
 | `mrgym_verl/stoprules.py` | The per-episode log, the per-step table and the stop rules (sequential test on the dev instances, no-reward stop, ...) |
-| `mrgym_verl/readout.py` | Final readout: trained minus base, paired on the same held-out instances (`mrgym.stats`) |
+| `mrgym_verl/readout.py` | Final readout: trained minus base, paired on the same held-out instances (`mrgym.stats`); per cell with its role and the kind of its level, the pre-registered verdict on claim levels, the detectable difference of every comparison |
+| `mrgym_verl/commit.py` | The commitment to the held-out instance list, written before the secret split is opened, and the log that refuses a second read under one run id |
+| `mrgym_verl/budget.py` | `TOKENS_PER_GPU` from the episode length and the memory the GPUs report |
+| `mrgym_verl/prompt.py` | The block of `docs/training.md` that prints the system message, the model settings and the derived values |
 | `mrgym_verl/calsum.py` | Summary of a calibration: the cells in the 20 - 60 % band, episode lengths and cost |
 | `mrgym_verl/smokecheck.py` | One-line cause of a failed trainer run (out of memory, parser mismatch, context overflow) |
 | `mrgym_verl/dryrun.py` | The adapter with verl's own classes and the model's tokenizer on CPU (the "CPU gate" of the node scripts) |
@@ -74,7 +77,7 @@ id does nothing. A calibration can continue from the records of an earlier one (
 |---|---|
 | `calibrate.sh` | `records/cal/episodes/...`, `calibration_summary.{json,md}`, `train_arms.json`, `logs/`, `DONE.txt` or `FAILED.txt` |
 | `train_smoke.sh` | `smoke_report.json`, `gpu_mem_peak.txt`, `run_a.log`, `run_b.log`, `dryrun.log`, `attempts/<start>/{ckpt,records}`, `DONE.txt` (`SMOKE PASS`) or `FAILED.txt` (`smoke: <stage>: <reason>`) |
-| `train.sh` | `remote/ckpt/{LATEST,global_step_N}`, `remote/records/`, `remote/metrics.{json,txt}`, `remote/STOP.json` (when a rule stopped it), `remote/test_base/`, `remote/test_trained/`, `readout.{json,txt}`, `DONE.txt` |
+| `train.sh` | `remote/ckpt/{LATEST,global_step_N/MANIFEST.json}`, `remote/records/`, `remote/metrics.{json,txt}`, `remote/STOP.json` (when a rule stopped it), `remote/commitment/` (before the secret split is opened), `remote/test_base/`, `remote/test_trained/`, `readout.{json,txt}`, `DONE.txt` |
 
 Memory and sequence lengths for a 27B model on one node, on paper: `python docs/experiments/27b/compute.py`, and
 sections 5 and 8 of [the plan written before the runs](../../docs/experiments/prereg-27b.md).

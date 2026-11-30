@@ -168,7 +168,10 @@ def episode_env(spec: dict, reveal_score: bool = True):
     """The environment of an episode spec ``{"env_id", "level", "split", "seed"}``, reset (it holds the hidden config)."""
     import mrgym
     kw = {k: spec[k] for k in ("level",) if spec.get(k) is not None}
-    env = mrgym.make(spec["env_id"], seed=spec.get("seed"), split=spec.get("split", "train"), reveal_score=reveal_score, **kw)
+    seed = spec.get("seed")
+    if keys.is_raw_seed(seed):                                          # a published world seed: replayed as one, with or without a secret
+        seed = keys.revealed(seed)
+    env = mrgym.make(spec["env_id"], seed=seed, split=spec.get("split", "train"), reveal_score=reveal_score, **kw)
     env.reset()
     return env
 

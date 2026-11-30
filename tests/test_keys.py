@@ -133,7 +133,11 @@ def test_seed_types_that_used_to_select_other_worlds_silently_are_refused(seed):
 
 def test_seed_forms():
     assert derive_seed(NULL, 1, "train", 7, environ={}) == derive_seed(NULL, 1, "train", "7", environ={})
-    assert derive_seed(NULL, 1, "heldout", "ab" * 16, environ={}) == "ab" * 16       # an operator's own 128-bit seed
+    assert derive_seed(NULL, 1, "train", "ab" * 16, environ={}) == "ab" * 16         # an operator's own 128-bit seed
+    assert derive_seed(NULL, 1, "heldout", "ab" * 16, environ=SECRET) == "ab" * 16   # on a secret split: with the secret only
+    with pytest.raises(mrgym.Error, match="needs a secret"):             # (it ran without one; tests/test_split_integrity.py)
+        derive_seed(NULL, 1, "heldout", "ab" * 16, environ={})
+    assert derive_seed(NULL, 1, "heldout", "revealed:" + "ab" * 16, environ={}) == "ab" * 16     # a published seed, spelled as one
     assert derive_seed(NULL, 1, "train", None, environ={}) != derive_seed(NULL, 1, "train", None, environ={})
     assert derive_seed(NULL, 1, "train", -1, environ={}) != derive_seed(NULL, 1, "train", 1, environ={})
 

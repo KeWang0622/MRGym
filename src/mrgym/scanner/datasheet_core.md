@@ -122,7 +122,7 @@ stimulated echoes: the decay is slower than exp(-TE / T2) after a first echo tha
 fitted to all echoes then overestimates T2, by an amount that depends on `refocus_deg`, on `rf_pulse`, on the
 transmit field and on T1 and T2 of the material; leaving out the first echo reduces the error and does not remove it.
 
-**`megre`: multi-echo gradient echo.** The steady state of `spgr` (datasheet, section 5) read at `n_echoes` echo
+**`megre`: multi-echo gradient echo.** The steady state of `spgr` (topic `spgr`) read at `n_echoes` echo
 times `te_ms` + k x `echo_spacing_ms`, one image each: the magnitude falls as exp(-TE / T2*), the phase advances by
 2π · Δf · TE where the field is off by Δf, and fat beats against water with the echo time. With `readout: bipolar`
 every second echo is read in the opposite direction: whatever is displaced along the readout (fat, off-resonance)

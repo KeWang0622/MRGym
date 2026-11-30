@@ -52,6 +52,9 @@ for key, value in (("signal", "${SIGNAL}"), ("max_tokens_per_turn", "${MAX_TOKEN
     assert n == 1, key
 open(sys.argv[2], "w").write(text)
 PY
+if [ -n "${TRAIN_ARMS:-}" ] && [ "$VAL_ONLY" != 1 ]; then   # a training cell on a practice level is said aloud (no result is a claim about one)
+    "$PY" -m mrgym_verl.instances --practice "$TRAIN_ARMS" | sed 's/^/[mrgym] WARNING: /' || true
+fi
 if [ -n "${TRAIN_ARMS:-}" ] && [ ! -f "$MRGYM_CURRICULUM" ]; then
     "$PY" - <<PY
 from mrgym_verl import instances

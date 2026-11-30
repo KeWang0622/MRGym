@@ -16,8 +16,11 @@
 #   PROMPTS_PER_STEP / GROUP_SIZE   groups per step / rollouts per group                    2 / 8
 #   DEV_SEEDS / VAL_N               evaluation instances per cell / episodes each           0-1 / 1
 #   every variable of integrations/verl/overrides.sh (ROLLOUT_TP, GPU_MEM_UTIL, MAX_PROMPT_LEN, MAX_RESPONSE_LEN,
-#   MAX_TOKENS_PER_TURN, TOKENS_PER_GPU, LORA_RANK, CHAT_KWARGS, TOOL_FORMAT, ...) is passed through when set
-#   NGPUS 8, SYNC_EVERY 45, HOLD_S 600, WORK_ROOT, VERL_REF (pinned commit)
+#   MAX_TOKENS_PER_TURN, LORA_RANK, CHAT_KWARGS, TOOL_FORMAT, ...) is passed through when set
+#   TOKENS_PER_GPU  derived as in train.sh (mrgym_verl/budget.py). The smoke goes on when the estimate says the episode does
+#                   not fit the card: measuring that is what it is for (its failure line then reads "OOM on the first backward")
+#   WORK_ROOT       a folder on a local disk of the node (required; a network or FUSE mount is refused)
+#   NGPUS 8, SYNC_EVERY 45, HOLD_S 600, VERL_REF (pinned commit)
 #   MRGYM_STUB=1    local simulation: no verl, no weights, no GPU; integrations/verl/launch.sh runs the stand-in trainer
 #                   (mrgym_verl.sim) against a stand-in server. STUB_SKIP_VENV=1 + STUB_PYTHON as in calibrate.sh.
 # =====================================================================================================================
@@ -26,10 +29,20 @@ set -uo pipefail
 STUB=${MRGYM_STUB:-0}; HOLD_S=${HOLD_S:-600}; BOOT_PY=${BOOT_PY:-python3}
 [ -n "${RUN_ID:-}" ] && [ -n "${OUT_URI:-}" ] && [ -n "${REPO_SRC:-}" ] || { echo "[boot] FATAL: RUN_ID, OUT_URI and REPO_SRC are required"; exit 2; }
 echo "[boot] $(date -u +%FT%TZ) host=$(hostname) user=$(id -un 2>/dev/null) run=$RUN_ID stub=$STUB"
-pick_root() {   # the writable local disk with the most free space (no network mount, no memory-backed file system)
-  df -P -l -x tmpfs -x devtmpfs -x overlay 2>/dev/null | awk 'NR>1 && $4 > 300000000 {print $4, $6}' | sort -rn | while read -r _ m; do [ -w "$m" ] && { echo "$m"; break; }; done
+# The work disk is named, never chosen: `df -l` lists FUSE mounts as local, and the largest writable mount of a host can be a
+# network file system. Environments, weights, Ray and the checkpoints would go there.
+disks() {   # what this host has: mount point, file system type, free space; mounts that are no local disk are marked
+  df -PT 2>/dev/null | awk 'NR>1 && $5 > 20000000 {printf "[boot]     %-34s %-9s %7d GB free%s\n", $7, $2, $5 / 1048576, ($2 ~ /^(nfs|cifs|smb|fuse|lustre|gpfs|ceph|beegfs|glusterfs|9p|afs)/ ? "   network or FUSE: not a work disk" : ($2 ~ /^(tmpfs|devtmpfs|ramfs)/ ? "   memory" : ""))}'
 }
-ROOT=${WORK_ROOT:-$(pick_root)}; [ -n "$ROOT" ] || ROOT=${HOME:-/root}
+if [ -z "${WORK_ROOT:-}" ]; then
+  echo "[boot] FATAL: WORK_ROOT is not set. Name a folder on a local disk of this node (WORK_ROOT=/path): nothing is chosen for you. This host has:"; disks; exit 2
+fi
+ROOT=$WORK_ROOT; mkdir -p "$ROOT" 2>/dev/null; ROOT_FS=$(df -PT "$ROOT" 2>/dev/null | awk 'NR==2 {print $2}')
+case "$ROOT_FS" in
+  nfs*|cifs*|smb*|fuse*|lustre*|gpfs*|ceph*|beegfs*|glusterfs*|9p*|afs*)
+    if [ "$STUB" = 1 ]; then echo "[boot] WARNING: WORK_ROOT=$ROOT is on a network or FUSE file system ($ROOT_FS); accepted for a simulation only"
+    else echo "[boot] FATAL: WORK_ROOT=$ROOT is on a network or FUSE file system ($ROOT_FS), not on a local disk of this node. This host has:"; disks; exit 2; fi ;;
+esac
 W=$ROOT/job_$RUN_ID
 mkdir -p "$W/out" "$W/src" "$W/models" || { echo "[boot] FATAL: cannot create $W"; sleep "$HOLD_S"; exit 1; }
 cd "$W" || exit 1
@@ -63,6 +76,8 @@ stage() { echo; log "=== SMOKE $1 ==="; mark "stage $1"; }
 start_run
 stage "0 node"; need_gpus
 stage "1 install"; env_venv; verl_env; get_model "$MODEL_HF"
+practice_warning "$TRAIN_ARMS"
+BUDGET_UNMEASURED_OK=1 token_budget
 export RUN_NAME=${RUN_NAME:-smoke} MODEL_PATH=$MODEL_DIR MRGYM_MODEL_NAME=${MODEL_NAME:-$(basename "$MODEL_HF")} TRAIN_ARMS
 export DATA_DIR=$R/smoke/data CKPT_DIR=$R/smoke/ckpt RECORD_DIR=$R/remote/records MRGYM_CKPT_DEST=$R/remote/ckpt
 export PROMPTS_PER_STEP=${PROMPTS_PER_STEP:-2} GROUP_SIZE=${GROUP_SIZE:-8} SAVE_FREQ=1 TEST_FREQ=1 VAL_N=${VAL_N:-1} DEV_SEEDS=${DEV_SEEDS:-0-1}

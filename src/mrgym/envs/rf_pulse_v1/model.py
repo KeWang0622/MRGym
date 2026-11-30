@@ -56,7 +56,7 @@ def _shortest(key: tuple, g_mt_m: float, share: tuple) -> int:
     while not bound.fits(hi, mask, u):
         hi *= 2
         if hi > bound.MAX_SAMPLES:
-            raise ValueError("no pulse of up to 2048 samples meets this mask at this gradient")
+            raise ValueError(f"the search found no pulse of up to {bound.MAX_SAMPLES} samples for this mask at this gradient")
     lo = hi // 2 if hi > MIN_SAMPLES else MIN_SAMPLES - 1
     while hi - lo > 1:
         mid = (lo + hi) // 2

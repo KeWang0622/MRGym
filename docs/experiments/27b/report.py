@@ -18,8 +18,9 @@ The same numbers go to the front page. ``assets/training_27b.png`` is drawn from
 as ``docs/experiments/27b/training_27b.json``: ``--check`` compares that file with the stored logs, not the image bytes
 (``FIGURE_VERSION`` is in it, so a change of the drawing makes the stored figure stale too). The blocks
 ``<!-- NAME:START -->`` ... ``<!-- NAME:END -->`` of README.md and docs/training.md listed in ``PAGES`` are written here.
-The front page holds the figure and two plain sentences with two links (the trained level and the family that was
-never trained, before and after, of the headline run ``MAIN_RUN``): ``front_block``. The training page holds the before / after
+The front page holds the figure and at most five lines with two links: the practice level named as one, the only
+trained level whose text does not give the method with its paired interval, in how many runs such a level reached the
+plan's gain, and that nothing has been trained on the engine of the package (``front_block``). The training page holds the before / after
 table of that run, the settings of ``integrations/verl/qwen3.8-27b-nowrap.env``, what the run cost (from the ``utc``
 stamps of its logs), the pitfalls with their numbers, and which run checked the recipe, on which engine and when.
 """
@@ -894,41 +895,58 @@ def engine_sentence(plain: bool = False) -> str:
     short = lambda e: e.rsplit("-", 1)[-1] if plain else f"`{e}`"       # noqa: E731
     if mrgym.ENGINE_ID == MEASURED_ON:
         return f"Measured on engine {short(MEASURED_ON)}, the engine of this package."
+    if plain:
+        return (f"Measured on engine {short(MEASURED_ON)}; nothing has been trained on engine {short(mrgym.ENGINE_ID)}, the engine of "
+                "this package, yet.")
     return (f"Measured on engine {short(MEASURED_ON)}; this package serves engine {short(mrgym.ENGINE_ID)}, on which the runs have not been "
             "repeated.")
 
 
-def front_block(data: dict, prefix: str, model: str) -> str:
-    """The TRAINING block of the front page: the figure, three plain sentences, two links. The first sentences say which
-    levels were trained and give the passes before and after on each, on the secret split, and on the practice level of
-    the family that was never trained; a level whose task text states the procedure is named as that (the registry
-    lists it as a practice level, outside the levels the task's status covers). The last says how much evidence that
-    is. The table with every cell and its interval is on the training page and in the report."""
+def claim_rule(rs: list[dict]) -> tuple:
+    """(runs in which a trained claim level reached the gain the plan asks of a trained environment, finished runs).
+    A claim level is one whose text does not give the method (``mrgym.gate.level_roles``); a run that trained practice
+    levels only has no such level and does not count."""
+    from mrgym import gate
+    held = 0
+    for r in rs:
+        cells = [r["cells"][k]["paired"] for k in r["trained_cells"] if k in r["cells"] and gate.level_roles(mrgym.spec(k[0]))[k[1]] == "claim"]
+        held += any(p["diff"] >= GAIN and p["lo"] > LOWER for p in cells)
+    return held, len(rs)
+
+
+def front_block(data: dict, prefix: str, model: str, rs: list[dict]) -> str:
+    """The TRAINING block of the front page: the figure, then at most five lines with two links. What the stored
+    episodes of the headline run support, each level named by its role in the registry: the practice level (its text
+    gives the method) before and after; the only trained level whose text does not, before and after with the paired
+    difference and its interval; in how many of the finished runs such a level reached the plan's gain (``claim_rule``);
+    that a second task did not train; the engine of the runs, and that nothing has been trained on the engine of the
+    package. The table with every cell is on the training page and in the report."""
     import textwrap
 
     from mrgym import gate
     short = model.split("/")[-1]
     by = {c["cell"]: c for c in data["secret"]}
-    one, two, other = by[name(L1)], by[name(L2)], by[name(HINTED)]
+    one, two = by[name(L1)], by[name(L2)]
     n = one["before"]["episodes"]
-    assert all(c[k]["episodes"] == n for c in (one, two, other) for k in ("before", "after"))
-    # what the sentence says about the levels is read from the registry: a practice level states the procedure
-    claim = {key: key[1] in gate.claim_levels(mrgym.spec(key[0])) for key in (L1, L2, HINTED)}
-    assert claim == {L1: False, L2: True, HINTED: False} and data["trained"] == [name(L1), name(L2)], (claim, data["trained"])
-    text = (f"{short} was trained for {data['steps']} steps by reinforcement learning, on the reward alone, on levels {L1[1]} and {L2[1]} of one "
-            f"task. On {n} test episodes per level with objects it had never seen, level {L1[1]} (its text states the procedure) went from "
-            f"{one['before']['passed']} passes to {one['after']['passed']} and level {L2[1]} (it does not) from {two['before']['passed']} to "
-            f"{two['after']['passed']}; the practice level of a task it never trained on, which also states the procedure, went from "
-            f"{other['before']['passed']} to {other['after']['passed']}. {engine_sentence(plain=True)} These are first runs on one task, and "
-            f"training on a second task did not work: [the recipe]({prefix}docs/training.md) and [the full report]({prefix}docs/experiments/results-27b.md) "
-            "have the details.")
+    assert all(c[k]["episodes"] == n for c in (one, two) for k in ("before", "after"))
+    # what the sentences say about the levels is read from the registry
+    role = {key: gate.level_roles(mrgym.spec(key[0]))[key[1]] for key in (L1, L2)}
+    assert role == {L1: "practice", L2: "claim"} and data["trained"] == [name(L1), name(L2)], (role, data["trained"])
+    held, runs = claim_rule(rs)
+    text = (f"{short}, {data['steps']} steps of reinforcement learning on levels {L1[1]} and {L2[1]} of one task, {n} test episodes per level on "
+            f"objects that were not in training. Practice level {L1[1]} (its text gives the method) went from {one['before']['passed']} passes to "
+            f"{one['after']['passed']}. Level {L2[1]}, the only trained level whose text does not, went from {two['before']['passed']} to "
+            f"{two['after']['passed']}: {pts(two['diff'])} points [{pts(two['lo'])}, {pts(two['hi'])}] on {two['instances']} objects; the planned "
+            f"gain (at least {pts(GAIN)[:-2]} points, lower bound above {pts(LOWER)[:-2]}) was reached on such a level in {held} of {runs} runs. "
+            f"A second task did not train in 4 runs: 2 finished without a gain, 2 were ended by a stop rule. {engine_sentence(plain=True)} "
+            f"[The recipe]({prefix}docs/training.md), [the full report]({prefix}docs/experiments/results-27b.md).")
     return "\n".join([
         '<p align="center">',
         f'  <img src="{prefix}assets/training_27b.png" width="900"',
         f'       alt="Pass rate of {short} before and after {data["steps"]} steps of reinforcement learning, on test objects it had never seen">',
         "</p>", "",
-        *next(lines for lines in (textwrap.wrap(text, width=w, break_long_words=False, break_on_hyphens=False) for w in range(124, 80, -4))
-              if not any(re.match(r"\d+\. |[-+*] ", ln) for ln in lines))])     # no line that Markdown could read as a list item
+        *next(lines for lines in (textwrap.wrap(text, width=w, break_long_words=False, break_on_hyphens=False) for w in range(110, 158, 2))
+              if len(lines) <= 5 and not any(re.match(r"\d+\. |[-+*] ", ln) for ln in lines))])     # five lines; none that Markdown reads as a list item
 
 
 def training_block(data: dict, prefix: str, model: str) -> str:
@@ -1071,7 +1089,7 @@ def reach_block(d: dict, prefix: str) -> str:
 
 def blocks(d: dict, prefix: str, front: bool = False) -> dict:
     env, data = settings(), figure_data(d)
-    return dict(TRAINING=(front_block if front else training_block)(data, prefix, env["MODEL_HF"]), RECIPE_SETTINGS=settings_block(env, prefix), RECIPE_STATUS=status_block(d),
+    return dict(TRAINING=front_block(data, prefix, env["MODEL_HF"], readouts(d)) if front else training_block(data, prefix, env["MODEL_HF"]), RECIPE_SETTINGS=settings_block(env, prefix), RECIPE_STATUS=status_block(d),
                 RECIPE_NEEDS=needs_block(d, env, prefix), RECIPE_PITFALLS=pitfalls_block(d), RECIPE_REACH=reach_block(d, prefix))
 
 

@@ -234,7 +234,8 @@ def test_store_directory_and_checkpoints(tmp_path):
     (src / "half.tmp").write_text("never uploaded")
     assert store.latest_checkpoint(dest) is None and store.restore_checkpoint(dest, str(tmp_path / "fresh")) is None
     latest = store.publish_checkpoint(str(src), dest, 4)
-    assert latest["global_step"] == 4 and latest["files"] == 1 and store.Store(dest).ls() == ["LATEST", "global_step_4/actor/adapter.bin"]
+    assert latest["global_step"] == 4 and latest["files"] == 1 and latest["published"]
+    assert store.Store(dest).ls() == ["LATEST", "global_step_4/MANIFEST.json", "global_step_4/actor/adapter.bin"]    # the manifest: files and sizes
     assert store.restore_checkpoint(dest, str(tmp_path / "fresh")) == 4
     assert (tmp_path / "fresh" / "global_step_4" / "actor" / "adapter.bin").read_bytes() == b"x" * 10
     assert (tmp_path / "fresh" / "latest_checkpointed_iteration.txt").read_text() == "4"

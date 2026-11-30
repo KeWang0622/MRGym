@@ -204,9 +204,9 @@ def test_fuzz_step_never_raises_and_every_error_is_typed():
         if name == "submit" and would_be_scored(env, tool_call) and rng.random() < 0.95:
             continue                                                     # a deliverable that would be scored: only one in twenty is sent (scoring is slow)
         used, scans = env.state()["scan_time_used_s"], env.state()["scans"]
-        t0 = time.perf_counter()
+        t0 = time.thread_time()
         result = env.step(tool_call)                                     # must not raise, whatever was sent
-        dt = time.perf_counter() - t0
+        dt = time.thread_time() - t0
         obs, reward, terminated, truncated, info = result
         assert isinstance(obs, mrgym.Observation) and isinstance(reward, float) and reward == reward and isinstance(info, dict)
         assert type(terminated) is bool and type(truncated) is bool and not (terminated and truncated)

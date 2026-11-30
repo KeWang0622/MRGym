@@ -40,9 +40,9 @@ python tools/generate.py --check    # nothing drifted           (make check runs
 python tools/check_links.py         # every relative link resolves
 python docs/experiments/27b/report.py --check       # the training report is what its stored data gives
 mrgym validate                      # physics checks; a scanner change comes with this table
-mrgym check <id>                    # an id's kind against its stored gate result
+mrgym check <id>                    # an id's contract, units and status against its stored gate result
 python tools/golden.py --check      # scan data and task snapshots are the stored ones (`make figures` redraws assets/)
-python -m mrgym.compat.fingerprint --check          # no reward of a registered id can have moved
+python -m mrgym.compat.fingerprint --check          # no reward of a registered id can have moved (a new id: --write --id <id>)
 ```
 
 - Scan data may move only with `ENGINE_VERSION` (`src/mrgym/scanner/session.py`): bump it, then `tools/golden.py --write`.

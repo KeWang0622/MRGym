@@ -26,13 +26,25 @@ What it reads is the subset of Python a model writes when it wants a number:
     methods      ``METHODS``: of lists, tuples, text, dictionaries and arrays
     comments     ``# ...`` and a line that starts with ``// ...``
 
-Bounds (all of them counts, none of them a clock: the outcome of a call does not depend on the machine):
-``MAX_CALC_CHARS`` characters; ``MAX_STEPS`` steps (a step is an evaluated syntax node, or one element of a list /
-array / text the call makes or hands to a function; a loop that does not end is stopped there); ``MAX_ITEMS``
-elements per list / array / dictionary; ``MAX_TEXT`` characters per text; ``MAX_DEPTH`` nested calls;
-``MAX_ROWS`` printed values. Memory: every element a call makes is charged a step first, so a call holds at most
-``MAX_STEPS`` elements of its own (``MEMORY_BOUND_MB``, measured by tests/test_calc_security.py), and at most
-``MAX_KEPT`` numbers stay between calls. Numbers are floats: ``7 / 2`` is 3.5, a whole number may index a list.
+Bounds (counts: the outcome of a call does not depend on the machine): ``MAX_CALC_CHARS`` characters; ``MAX_STEPS``
+steps (a step is an evaluated syntax node, or one element of a list / array / text the call makes or hands to a
+function; a loop that does not end is stopped there); ``MAX_ITEMS`` elements per list / array / dictionary;
+``MAX_TEXT`` characters per text; ``MAX_DEPTH`` nested calls; ``MAX_ROWS`` printed values. Memory: every element a
+call makes is charged a step first, so a call holds at most ``MAX_STEPS`` elements of its own (``MEMORY_BOUND_MB``,
+measured by tests/test_calc_security.py), and at most ``MAX_KEPT`` numbers stay between calls. Numbers are floats:
+``7 / 2`` is 3.5, a whole number may index a list.
+
+Time. The step count bounds the time because work is charged where it is done: a function is charged at least one
+step per element of the lists, arrays and dictionaries it is handed (when they hold more than ``_SMALL`` elements), a
+method per element of its owner, also when it refuses them (``_owed``; ``_LIGHT`` and ``_OWNER_FREE`` list the
+functions that do less work than that), and a count that would be astronomical is refused before it is computed.
+What stays uncharged is the fixed cost of a call, and it differs between functions: measured on every function,
+method and syntax form with operands of ``MAX_ITEMS`` elements (about 100,000 probes; tests/test_calc_bounds.py keeps
+the part that failed), the slowest way to the step limit is a loop of ``percentile`` on one number, about 200 s on
+the reference machine, where a plain loop takes 3 s and the slowest of 9,435 recorded programs of a model took 15 s.
+Behind the counts stands one clock, as the last line of defence: ``MAX_SECONDS`` of processor time of the calling
+thread per call, looked at every ``_LOOK`` steps. No call that the counts bound was measured to reach it; a call that
+does is stopped with the same kind of refusal, and that one outcome depends on the machine.
 
 What a call shows: every ``print(...)`` and every bare expression of the top level (a bare name with its name). A
 text that asks to see nothing gets the names it assigned. Names, values and functions alike, stay from one call to
@@ -55,6 +67,7 @@ import operator
 import re
 import string
 import threading
+import time
 
 import numpy as np
 
@@ -69,6 +82,10 @@ MAX_ECHO = 24                   # assignments echoed by a text that prints nothi
 MAX_MATRIX = 64                 # rows / columns of a matrix handed to linalg (cost grows with the cube)
 MAX_PARAMETERS = 12             # unknowns of curve_fit / least_squares / minimize
 MEMORY_BOUND_MB = 750           # what one call can hold at most (25 bytes per step; the worst constructions found hold 20)
+MAX_SECONDS = 300               # processor seconds of the calling thread per call: the last line of defence behind the step count
+_LOOK = 4096                    # steps between two looks at that clock
+_SMALL = 64                     # elements a call may be handed without a charge for them: a constant amount of work (microseconds)
+_clock = getattr(time, "thread_time", time.process_time)    # of this thread: other rollout threads do not count
 _CURRENT = threading.local()    # the evaluation that is running in this thread (a function defined in an earlier call runs in it)
 _DROPPED = "__dropped__"        # key of the names dictionary: names that were dropped because too much was kept
 
@@ -190,14 +207,21 @@ def _bad_list(x=None):
     raise CalcError(f"arithmetic needs a list of numbers of one length{held}", "value")
 
 
+class _Text(Exception):
+    """A text among the numbers of a nested list (``_count``)."""
+
+
 def _count(x, limit) -> int:
-    """Numbers in a nested list, counted before numpy sees it (a list that holds itself many times is refused here)."""
+    """Numbers in a nested list, counted before numpy sees it (a list that holds itself many times is refused here,
+    and so is one that holds a text: ``_Text``)."""
     n = 0
     for e in x:
         if isinstance(e, (list, tuple)):
             n += _count(e, limit - n)
         elif isinstance(e, np.ndarray):
             n += e.size
+        elif type(e) is str:
+            raise _Text
         else:
             n += 1
         if n > limit:
@@ -222,8 +246,18 @@ def _array(x):
         if kinds <= _FLAT:
             _charge(n)
             return np.array(x, float)
+        if str in kinds:                                                 # before numpy makes an array of texts (4 bytes per character
+            _charge(n)                                                   # of the longest, for every element)
+            _bad_list(x)
         if not kinds <= _FLAT_C:
-            _charge(_count(x, MAX_ITEMS))
+            try:
+                _charge(_count(x, MAX_ITEMS))
+            except _Text:
+                _charge(n)
+                _bad_list(x)
+            except CalcError:
+                _charge(MAX_ITEMS)                                       # it was walked that far
+                raise
         try:
             a = np.array(x)
         except ValueError:
@@ -497,6 +531,7 @@ def right_has(container, item) -> bool:
     if isinstance(container, str):
         return isinstance(item, str) and item in container
     if isinstance(container, np.ndarray):
+        _moved(container.size)                                           # one comparison per element, in one piece
         return bool(np.any(container == _array(item))) if isinstance(item, _NUMBER) else False
     if isinstance(container, (list, tuple)):
         _charge(len(container))
@@ -888,7 +923,7 @@ def _sum(x, start=0.0, axis=None, **kw):
     if isinstance(x, np.ndarray):
         if type(start) is float and not start:
             return x.sum()
-        return np.sum(x) + start if x.ndim == 1 or type(start) is float else np.sum(x, axis=0) + _array(start)
+        return np.sum(x) + (start if type(start) is float else _array(start)) if x.ndim == 1 or type(start) is float else np.sum(x, axis=0) + _array(start)
     items = _iterable(x)
     if isinstance(start, (list, tuple)):                               # sum(lists, []): the lists joined
         out = list(start)
@@ -909,7 +944,7 @@ def _round(x, ndigits=0, **kw):
     digits = _int(0 if ndigits is None else ndigits, "the number of digits")
     if type(x) is float:                                                 # Python's rounding of a number: round(0.12345, 4) is 0.1235
         return round(x, digits) if x - x == 0.0 else x
-    return np.round(_array(x), digits)
+    return np.round(_array(x), max(-400, min(400, digits)))             # beyond 400 digits numpy gives the same (nan), after a second of work
 
 
 def _range(*a):
@@ -1208,7 +1243,11 @@ def _reshape(x, *shape, **kw):
 
 
 def _diff(x, n=1, **kw):
-    return np.diff(_array(x), _int(n, "n"))
+    x, n = _array(x), _int(n, "n")
+    if n > 1 and x.ndim:                                                 # every further pass is work on the whole array; past the length
+        n = min(n, x.shape[-1])                                          # nothing is left to subtract (numpy would still loop n times)
+        _charge((n - 1) * x.size)
+    return np.diff(x, n)
 
 
 def _trapz(y, x=None, dx=1.0, **kw):
@@ -1394,9 +1433,41 @@ def _stat(fn, least, what):
 
 
 def _product(*lists, repeat=1):
-    pools = [list(_iterable(x)) for x in lists] * _int(repeat, "repeat")
+    repeat = _int(repeat, "repeat")
+    if len(lists) * max(0, repeat) > MAX_ITEMS:                         # before a list of that many pools is made
+        raise CalcError(f"a product of more than {MAX_ITEMS} values: use a coarser grid, or two passes (coarse, then fine around the best)", "value")
+    pools = [list(_iterable(x)) for x in lists] * repeat
     _room(math.prod(len(p) for p in pools) * max(1, len(pools)), "a product")
     return [tuple(t) for t in _itertools.product(*pools)]
+
+
+def _choices(what, n: int, r: int) -> int:
+    """How many choices of ``r`` out of ``n`` there are, or ``MAX_ITEMS + 1`` when there are more: the product is left as soon
+    as it passes the bound, so no number of thousands of digits is ever computed (``math.comb(100000, 50000)`` took a
+    second, with ``r`` of 10 ** 9 it did not come back)."""
+    if what == "permutations":
+        if r > n:
+            return 0
+        count = 1
+        for i in range(r):
+            count *= n - i
+            if count > MAX_ITEMS:
+                break
+        return min(count, MAX_ITEMS + 1)
+    if what == "combinations_with_replacement":
+        if not n:
+            if not r:
+                raise ValueError("n must be a non-negative integer")     # what math.comb(-1, 0) said, and the text still gets
+            return 0
+        n = n + r - 1
+    if r > n:
+        return 0
+    count = 1
+    for i in range(1, min(r, n - r) + 1):                              # every factor is at least 1: the product never shrinks
+        count = count * (n - min(r, n - r) + i) // i
+        if count > MAX_ITEMS:
+            return MAX_ITEMS + 1
+    return count
 
 
 def _choose(fn, what):
@@ -1405,8 +1476,9 @@ def _choose(fn, what):
         r = len(pool) if r is None else _int(r, "the size of a choice")
         if r < 0:
             raise CalcError(f"{what}: a size is not negative", "value")
-        count = math.comb(len(pool), r) if what == "combinations" else math.perm(len(pool), r) if what == "permutations" else \
-            math.comb(len(pool) + r - 1, r) if pool or not r else 0
+        count = _choices(what, len(pool), r)
+        if not count:                                                    # more are asked for than there are: no choice at all
+            return []
         _room(count * max(1, r), what)
         return [tuple(t) for t in fn(pool, r)]
     return call
@@ -1422,9 +1494,16 @@ def _chain(*lists):
 
 def _accumulate(x, func=None, initial=_MISSING):
     items = list(_iterable(x)) if initial is _MISSING else [initial] + list(_iterable(x))
-    out = []
+    out, held = [], 0
     for v in items:
-        out.append(v if not out else (out[-1] + v if func is None else func(out[-1], v)))
+        v = v if not out else (_add(out[-1], v) if func is None else func(out[-1], v))      # calc's own +: bounded text, charged lists
+        if type(v) is not float:                                         # running sums of lists or text: what they hold together is bounded
+            n = len(v) if type(v) is str else _cells(v)
+            held += n
+            if held > 8 * MAX_ITEMS:
+                raise CalcError(f"running sums that hold more than {8 * MAX_ITEMS} values or characters: accumulate numbers, or fewer of them", "value")
+            _charge(n >> 3 if type(v) is str else n)
+        out.append(v)
     return out
 
 
@@ -1488,8 +1567,10 @@ def _callable(f, what):
 
 
 def _scalar_of(f, args=()):
+    extra = len(args) if len(args) > _SMALL else 0                       # ``args`` is handed over at every evaluation
+
     def call(x):
-        _charge(12)
+        _charge(12 + extra)
         v = f(float(x), *args)
         if isinstance(v, np.ndarray) and v.size == 1:
             v = v.item()
@@ -1500,8 +1581,10 @@ def _scalar_of(f, args=()):
 
 
 def _vector_of(f, args=()):
+    extra = len(args) if len(args) > _SMALL else 0
+
     def call(x, *more):
-        _charge(60 + x.size)
+        _charge(60 + x.size + extra)
         v = f(x, *more, *args)
         return np.atleast_1d(_array(v)).astype(float).ravel()
     return call
@@ -1539,7 +1622,11 @@ def _brentq(f, a, b, args=(), xtol=2e-12, rtol=8.9e-16, maxiter=100, **kw):
                         "tabulate f over a grid to find a bracket", "value")
     if fa == 0 or fb == 0:
         return a if fa == 0 else b
-    return float(_optimize().brentq(f, a, b, xtol=float(xtol), rtol=max(float(rtol), 8.9e-16), maxiter=min(_int(maxiter, "maxiter"), 200)))
+    maxiter = min(_int(maxiter, "maxiter"), 200)
+    try:
+        return float(_optimize().brentq(f, a, b, xtol=float(xtol), rtol=max(float(rtol), 8.9e-16), maxiter=maxiter))
+    except RuntimeError:                                                 # scipy: "Failed to converge after N iterations"
+        raise CalcError(f"brentq did not reach its tolerance in {maxiter} iterations: leave maxiter out (100), or pass a larger xtol", "value") from None
 
 
 def _fsolve(f, x0, args=(), **kw):
@@ -1791,16 +1878,34 @@ def _l_extend(v, x):
     v.extend(items)
 
 
+def _moved(n) -> None:
+    """``n`` elements are shifted, reversed, compared or released in one piece (a memory move): about a hundredth of a
+    step each, and nothing worth a step below a few thousand."""
+    if n > 32 * _SMALL:
+        _charge(n >> 7)
+
+
+def _behind(v, i) -> int:
+    """Elements of a list at and behind position ``i``, read as Python reads a position (negative: from the end; clipped)."""
+    n = len(v)
+    return n - min(max(i + n if i < 0 else i, 0), n)
+
+
 def _l_insert(v, i, x):
     _grow(v)
-    v.insert(_int(i, "a position"), x)
+    i = _int(i, "a position")
+    _moved(_behind(v, i))                                                # they move down by one
+    v.insert(i, x)
 
 
 def _l_pop(v, i=-1):
     if not v:
         raise CalcError("pop from an empty list: test len(x) first", "value")
     try:
-        return v.pop(_int(i, "a position"))
+        i = _int(i, "a position")
+        if i != -1:                                                      # every element behind it moves up
+            _moved(_behind(v, i) - 1)
+        return v.pop(i)
     except IndexError:
         raise CalcError(f"pop: index {_text(i)} is out of range: the list has {len(v)} element(s)", "value") from None
 
@@ -1927,15 +2032,29 @@ def _a_fill(v, x):
     v.fill(float(_array(x)))
 
 
+def _clear(v):
+    _moved(len(v))
+    v.clear()
+
+
+def _l_reverse(v):
+    _moved(len(v))
+    v.reverse()
+
+
+def _a_item(v, *a):
+    return _item(v.ravel(), a[0] if a else 0.0)
+
+
 _VECTOR = {name: _a_fn(name) for name in (
     "sum", "mean", "min", "max", "std", "var", "prod", "argmin", "argmax", "argsort", "cumsum", "cumprod", "round", "clip", "dot",
     "ravel", "reshape", "transpose", "conj", "conjugate", "any", "all", "repeat", "nonzero")}
 METHODS = {
-    list: dict(_VECTOR, append=_l_append, extend=_l_extend, insert=_l_insert, pop=_l_pop, remove=_l_remove, clear=lambda v: v.clear(),
-               index=_l_index, count=_l_count, sort=_l_sort, reverse=lambda v: v.reverse(), copy=lambda v: list(v)),
+    list: dict(_VECTOR, append=_l_append, extend=_l_extend, insert=_l_insert, pop=_l_pop, remove=_l_remove, clear=_clear,
+               index=_l_index, count=_l_count, sort=_l_sort, reverse=_l_reverse, copy=lambda v: list(v)),
     tuple: dict(_VECTOR, index=_l_index, count=_l_count),
     np.ndarray: dict(_VECTOR, tolist=lambda v: v.tolist(), flatten=lambda v, **kw: v.ravel().copy(), copy=lambda v: v.copy(),
-                     astype=lambda v, *a, **kw: v.astype(float), item=lambda v, *a: _item(v.ravel(), a[0] if a else 0.0),
+                     astype=lambda v, *a, **kw: v.astype(float), item=_a_item,
                      sort=_a_sort, fill=_a_fill, index=_l_index, count=lambda v, x: float(np.count_nonzero(v == _array(x)))),
     str: dict(join=_s_join, format=_str_format, split=_s_split(str.split), rsplit=_s_split(str.rsplit), splitlines=lambda s: s.splitlines(),
               strip=_s_text(str.strip), lstrip=_s_text(str.lstrip), rstrip=_s_text(str.rstrip), upper=str.upper, lower=str.lower,
@@ -1943,12 +2062,60 @@ METHODS = {
               replace=_s_replace, find=lambda s, x, *a: float(s.find(_text(x))), count=lambda s, x: float(s.count(_text(x))),
               index=lambda s, x: float(s.find(_text(x))), ljust=_s_pad(str.ljust), rjust=_s_pad(str.rjust), center=_s_pad(str.center),
               zfill=_s_pad(str.zfill), isdigit=str.isdigit, isalpha=str.isalpha, isnumeric=str.isnumeric, isspace=str.isspace),
-    dict: dict(get=_d_get, setdefault=_d_setdefault, update=_d_update, pop=_d_pop, copy=lambda d: dict(d), clear=lambda d: d.clear(),
+    dict: dict(get=_d_get, setdefault=_d_setdefault, update=_d_update, pop=_d_pop, copy=lambda d: dict(d), clear=_clear,
                items=lambda d: [tuple(kv) for kv in d.items()], keys=lambda d: list(d), values=lambda d: list(d.values())),
     float: dict(is_integer=lambda v: float(v) == int(v) if math.isfinite(v) else False, conjugate=lambda v: v),
     complex: dict(conjugate=lambda v: v.conjugate()),
 }
 METHODS[_Result] = METHODS[dict]
+# What a call is charged at least (``_owed``): one step per element of the lists, arrays and dictionaries it is handed, and
+# of the owner of a method. Listed here: the functions whose work does not grow with what they are handed (None), or grows
+# far slower than a step per element (the number of bits the count is shifted by) ...
+_LIGHT = {_len: None}
+_LIGHT.update({fn: 3 for fn in (*MODULES["bisect"].members.values(),)})   # a sorted list: its types are looked at, then log n comparisons
+# ... and the methods that do not walk their owner, or charge what they move themselves.
+_OWNER_FREE = frozenset((_l_append, _l_extend, _l_insert, _l_pop, _clear, _l_reverse, _d_get, _d_setdefault, _d_update, _d_pop, _a_item))
+
+
+def _held(v) -> int:
+    """Elements of a list, tuple, array or dictionary; 0 for anything else (a number, a text of at most ``MAX_TEXT`` characters).
+    A list of rows counts the elements of its rows, taking each to be as long as the first."""
+    t = type(v)
+    if t is list or t is tuple:
+        n = len(v)
+        return n * (1 + len(v[0])) if n and (type(v[0]) is list or type(v[0]) is tuple) else n
+    if t is np.ndarray:
+        return v.size
+    if t is dict or t is _Result:
+        return len(v)
+    return 0
+
+
+def _owed(run, start, fn, values, keywords, line) -> None:
+    """Raise what a call has been charged since ``start`` to what it was handed (see ``_LIGHT``). A call that was charged
+    as much already, by the function itself or for what it returned, is charged nothing more."""
+    owner = None
+    if type(fn) is functools.partial:                                    # a method: ``partial(method, owner)``
+        owner, fn = fn.args[0], fn.func
+    shift = _LIGHT.get(fn, 0)
+    if shift is None:
+        return
+    need = 0
+    for v in values:
+        if type(v) is not float:
+            need += _held(v)
+    if keywords:
+        for v in keywords.values():
+            need += _held(v)
+    if owner is not None and fn not in _OWNER_FREE:
+        need += _held(owner)
+    if need <= _SMALL:                                                   # a few elements: a constant, as before
+        return
+    need = (need >> shift) - (run.steps - start)
+    if need > 0:
+        run.steps += need
+        if run.steps > run.limit:
+            run.stop(line)
 METHODS[_F64] = METHODS[float]
 METHODS[np.complex128] = METHODS[complex]
 # Attributes that are values, not calls.
@@ -2071,6 +2238,10 @@ def _mul(a, b, a_written=False, b_written=False):
 
 def _mod(a, b):
     if isinstance(a, str):
+        if type(b) is not float and type(b) is not str:                  # long lists among the values are written out, element by element
+            n = sum(_held(v) for v in b) if type(b) is tuple else _held(b)
+            if n > _SMALL:
+                _charge(n)
         out = _percent(a, b)[:MAX_TEXT]
         _charge(len(out) >> 3)
         return out
@@ -2368,7 +2539,11 @@ class _Compiler:
                     other = v(run)
                     if not isinstance(other, dict):
                         raise CalcError("** takes a dictionary", "value")
+                    if len(other) > _SMALL:
+                        _charge(len(other))
                     out.update(other)
+                    if len(out) > MAX_ITEMS:
+                        raise CalcError(f"a dictionary of more than {MAX_ITEMS} entries", "value")
                 else:
                     out[_key(k(run))] = v(run)
             return out
@@ -2626,15 +2801,19 @@ class _Compiler:
                 raise CalcError(f"{shown} is {_kind(fn)}, not a function: it cannot be called" +
                                 (f" (a name of the text hides calc's {shown}: rename it)" if shown in FUNCTIONS else
                                  f" ({shown} * (...) multiplies)" if isinstance(fn, _NUMBER) else ""), "value")
+            start = run.steps
             try:
                 out = fn(*values) if keywords is None else fn(*values, **keywords)
+                if type(out) is float or out is None:
+                    _owed(run, start, fn, values, keywords, line)
+                    return out
+                out = _out(out)
             except (CalcError, RecursionError):
-                raise
+                _owed(run, start, fn, values, keywords, line)            # what it was handed is charged also when it refuses it,
+                raise                                                    # or when what it made of it is too large to be a value
             except _PY_ERRORS as e:
+                _owed(run, start, fn, values, keywords, line)
                 raise CalcError(f"{shown}: {_explain(e)}", "value", line) from None
-            if type(out) is float or out is None:
-                return out
-            out = _out(out)
             used = _cells(out)
             if type(out) is list:
                 used += len(out)
@@ -2645,6 +2824,7 @@ class _Compiler:
                 run.steps += used
                 if run.steps > run.limit:
                     run.stop(line)
+            _owed(run, start, fn, values, keywords, line)
             return out
 
         plain = not node.keywords and not any(isinstance(a, ast.Starred) for a in node.args)
@@ -2672,7 +2852,7 @@ class _Compiler:
                 v = arg(run)
                 if type(fn) is _Function:
                     return fn.invoke(run, [v], None)
-                if type(v) is float:
+                if type(v) is float and type(fn) is not functools.partial:   # (a method goes through ``finish``: its owner is charged there)
                     try:
                         out = fn(v)
                     except (CalcError, RecursionError):
@@ -2842,6 +3022,8 @@ class _Compiler:
 
         def formatted(run):
             v = value(run)
+            if type(v) is not float and type(v) is not str and _held(v) > _SMALL:
+                _charge(_held(v))                                        # a long list written out: every element is formatted
             if spec is None:
                 return _text(v)
             return _format(_text(v) if plain else v, spec(run))[:MAX_TEXT]
@@ -2885,6 +3067,8 @@ class _Compiler:
                     if len(items) < n - 1:
                         raise CalcError(f"{n - 1} names (and a *) on the left, {len(items)} value(s) on the right", "value", line)
                     k, tail = star[0], n - 1 - star[0]
+                    if len(items) > _SMALL:
+                        _charge(len(items))                              # the starred name takes a new list
                     items = list(items[:k]) + [list(items[k:len(items) - tail])] + list(items[len(items) - tail:])
                 elif len(items) != n:
                     raise CalcError(f"{n} names on the left, {len(items)} value(s) on the right", "value", line)
@@ -2907,6 +3091,8 @@ class _Compiler:
                     try:
                         if sliced:
                             items = _list(value)
+                            if len(items) > _SMALL:
+                                _charge(len(items))
                             _grow(h, len(items))
                             h[i] = items
                         else:
@@ -2921,6 +3107,8 @@ class _Compiler:
                         v = _array(value)
                         if v.dtype.kind == "c" and h.dtype.kind != "c":
                             raise CalcError("a complex number does not go into an array of real numbers: make it with zeros(n) * 1j", "value")
+                        if sliced or isinstance(i, np.ndarray):
+                            _moved(h[i].size)                            # as many places as the index selects, written in one piece
                         h[i] = v
                     except (IndexError, ValueError):
                         raise CalcError(f"index out of range or wrong length: the array has the shape {_shape(h)}", "value") from None
@@ -3243,7 +3431,10 @@ class _Compiler:
 
         def check(run):
             if not _is_true(test(run)):
-                raise CalcError(f"assert failed: {_text(message(run))[:160] if message is not None else shown}", "value")
+                said = message(run) if message is not None else None
+                if _held(said) > _SMALL:
+                    _charge(_held(said))                                 # a long list as the message is written out
+                raise CalcError(f"assert failed: {_text(said)[:160] if message is not None else shown}", "value")
         return check, 1 + _weight(st.test)
 
 
@@ -3319,16 +3510,26 @@ def _no_module(name) -> str:
 
 class _Run:
     """One evaluation: the names, the printed rows and the step count."""
-    __slots__ = ("ground", "frame", "rows", "steps", "limit", "depth", "printer", "caught")
+    __slots__ = ("ground", "frame", "rows", "steps", "limit", "depth", "printer", "caught", "most", "deadline")
 
     def __init__(self, names: dict | None = None, limit: int | None = None):
         self.ground = self.frame = _Frame({} if names is None else names, None)
         self.rows, self.steps, self.depth, self.caught = [], 0, 0, None
-        self.limit = MAX_STEPS if limit is None else limit
+        # ``limit`` is the count at which ``stop`` is next called: the step limit ``most``, or before it the next look at
+        # the clock. A run with a limit of its own (``_IDLE``: a function of the calculator called outside a text) has no clock.
+        self.most = MAX_STEPS if limit is None else limit
+        self.deadline = _clock() + MAX_SECONDS if limit is None else None
+        self.limit = min(self.most, _LOOK) if limit is None else limit
         self.printer = self.print                                        # one object, so that a call can be recognised
 
     def stop(self, line):
-        raise _Stop(f"stopped after {self.limit} steps", "value", line)
+        """Called when ``steps`` passed ``limit``: the step limit ends the call; before it, the clock is looked at."""
+        if self.steps <= self.most and self.deadline is not None:
+            if _clock() <= self.deadline:
+                self.limit = min(self.most, self.steps + _LOOK)
+                return
+            raise _Stop(f"stopped after {MAX_SECONDS} seconds of computing", "value", line)
+        raise _Stop(f"stopped after {self.most} steps", "value", line)
 
     def unknown(self, name, line):
         dropped = self.ground.v.get(_DROPPED) or ()
@@ -3475,6 +3676,8 @@ def _size(value, seen=None, left=None) -> int:
         items = list(value.values())
     elif isinstance(value, (list, tuple)):
         items = value
+    elif isinstance(value, functools.partial):                           # a method kept under a name keeps its owner (``m = x.copy``)
+        items = list(value.args) + list((value.keywords or {}).values())
     else:
         left[0] -= 1
         return 1

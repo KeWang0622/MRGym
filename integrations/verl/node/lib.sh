@@ -74,6 +74,29 @@ need_gpus() {
   [ "$(wc -l < "$W/out/gpus.txt")" -ge "$NGPUS" ] || fail "fewer than $NGPUS GPUs"
 }
 
+practice_warning() {  # practice_warning <cells>: a training cell that is a practice level is named, loudly; the job goes on
+  local out
+  out=$("$PYBIN" -m mrgym_verl.instances --practice "$1" 2>&1) || { log "could not look up the kind of the levels of: $1 ($out)"; return 0; }
+  [ -z "$out" ] && return 0
+  echo "$out" | while read -r line; do log "WARNING: $line"; done
+  mark "WARNING practice level among the training cells: $(echo "$out" | head -n 1 | cut -c1-160)"
+}
+
+token_budget() {  # sets TOKENS_PER_GPU from the episode length and the memory the GPUs report (mrgym_verl/budget.py; gpus.txt is written by need_gpus)
+  local args=(--prompt "${MAX_PROMPT_LEN:-8192}" --response "${MAX_RESPONSE_LEN:-49152}") n
+  [ -s "$W/out/gpus.txt" ] && args+=(--gpus "$W/out/gpus.txt")
+  [ -n "${GPU_MIB:-}" ] && args+=(--gpu-mib "$GPU_MIB")                  # for a rehearsal without GPUs: the memory of the card that will be used
+  [ -n "${TOKENS_PER_GPU:-}" ] && args+=(--asked "$TOKENS_PER_GPU")
+  n=$("$PYBIN" -m mrgym_verl.budget "${args[@]}" 2> "$W/out/budget.txt"); local rc=$?
+  while read -r line; do log "$line"; done < "$W/out/budget.txt"
+  [[ "$n" =~ ^[0-9]+$ ]] || fail "token budget (see budget.txt)"
+  if [ "$rc" != 0 ] && [ "${BUDGET_UNMEASURED_OK:-0}" != 1 ]; then
+    fail "token budget: one longest episode ($n tokens) is not estimated to fit the GPUs of this node; lower MAX_RESPONSE_LEN, or run train_smoke.sh and set BUDGET_UNMEASURED_OK=1"
+  fi
+  export TOKENS_PER_GPU=$n
+  mark "token budget: TOKENS_PER_GPU=$n"
+}
+
 # ---------------------------------------------------------------- python environments
 setup_uv() {
   mkdir -p "$W/bin"

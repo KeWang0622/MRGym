@@ -120,7 +120,10 @@ UNITS = {
 }
 FRACTIONS = ("phase_fov", "phase_oversampling", "partial_fourier")       # and every name that ends in _frac
 _NUMBER = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?"
-_WITH_UNIT = re.compile(rf"^\s*({_NUMBER})\s*([a-zA-Zµ°%/ ]+?)\s*$")
+# A number followed by a unit, read in two steps that cannot backtrack into each other: the number at the start, then the
+# rest as one unit. (One pattern for both, ``number \s* unit+? \s*``, took time cubic in the length of a run of spaces.)
+_NUMBER_AT_START = re.compile(rf"\s*({_NUMBER})")
+_UNIT_TEXT = re.compile(r"[a-zA-Zµ°%/ ]+")
 _XML_TAG = re.compile(r"\n?<parameter=([A-Za-z_][A-Za-z0-9_]*)>\n?")
 _show = T._show
 
@@ -251,10 +254,11 @@ def unit_slip(name: str, value, lo=None, hi=None):
 def _number_with_unit(name: str, text: str):
     """``("own", number)`` for a number with the parameter's own unit, ``("other", number, unit, converted, unit name)``
     for a neighbouring unit or percent, else None."""
-    m = _WITH_UNIT.match(text)
-    if not m:
+    m = _NUMBER_AT_START.match(text)
+    unit = text[m.end():].strip() if m else ""
+    if not unit or not _UNIT_TEXT.fullmatch(unit):
         return None
-    number, unit = float(m.group(1)), m.group(2).strip().lower()
+    number, unit = float(m.group(1)), unit.lower()
     if unit == "%":
         return ("other", number, "%", round(number / 100, 9), "a fraction") if is_fraction(name) else None
     entry = _own_units(name)

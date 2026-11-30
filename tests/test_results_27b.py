@@ -90,6 +90,26 @@ def _paired(base, trained, cell):
     return 100 * sum(a[k] - b[k] for k in a) / len(a)
 
 
+def _paired_interval(base, trained, cell):
+    """(difference in points, lower and upper 95 % bound, instances) of trained minus base on one cell: Student's t on
+    the per-instance differences of the instance means, computed here without the report's functions."""
+    import math
+
+    from scipy import stats
+    def means(rows):
+        acc = {}
+        for r in rows:
+            if (r["env_id"].split("/")[1], r["level"]) == cell:
+                acc.setdefault(r["seed"], []).append(bool(r["passed"]))
+        return {k: sum(v) / len(v) for k, v in acc.items()}
+    a, b = means(trained), means(base)
+    assert set(a) == set(b)
+    d = [100 * (a[k] - b[k]) for k in a]
+    mean = sum(d) / len(d)
+    half = stats.t.ppf(0.975, len(d) - 1) * math.sqrt(sum((x - mean) ** 2 for x in d) / (len(d) - 1) / len(d))
+    return mean, mean - half, mean + half, len(d)
+
+
 def test_the_recipe_page_shows_the_recipe_run_counted_from_its_logs_and_the_front_page_two_sentences_of_it(report, stored):
     """The headline is the run that checks the recipe. Passes and episodes of every row are counted here from the
     stored files without the report's own functions, and are the ones the run's own readout printed. The table is on
@@ -116,22 +136,37 @@ def test_the_recipe_page_shows_the_recipe_run_counted_from_its_logs_and_the_fron
     places = [evidence.index(g) for g in gains]
     assert places == sorted(places) and [evidence[evidence.index("(`", p):][:7] for p in places] == [f"(`{k}`)" for k in READOUT_FILES]
     assert 'src="../assets/training_27b.png"' in block
-    # the front page: the figure, then both trained levels and the practice level of the family that was never trained, each
-    # named as what it is (a level whose text states the procedure is a practice level of the registry), no table
+    # the front page: the figure, then at most five lines: the practice level named as one, the only trained level whose
+    # text does not give the method with its paired interval, in how many runs such a level reached the planned gain, and
+    # that nothing has been trained on the engine of the package. Every number is counted here from the stored files.
     front = _block(readme, "TRAINING")
     said = " ".join(front.split())
     assert 'src="assets/training_27b.png"' in front and not [ln for ln in front.splitlines() if ln.startswith("|")]
-    (k1, n), (t1, _), (k0, _), (t0, _) = base[("NoWrap-v1", 1)], trained[("NoWrap-v1", 1)], base[("NullTissue-v0", 0)], trained[("NullTissue-v0", 0)]
+    (k1, n), (t1, _) = base[("NoWrap-v1", 1)], trained[("NoWrap-v1", 1)]
     (k2, _), (t2, _) = base[("NoWrap-v1", 2)], trained[("NoWrap-v1", 2)]
-    assert "on the reward alone, on levels 1 and 2 of one task." in said
-    assert f"On {n} test episodes per level with objects it had never seen, level 1 (its text states the procedure) went from {k1} passes to {t1}" in said
-    assert f"and level 2 (it does not) from {k2} to {t2};" in said
-    assert f"the practice level of a task it never trained on, which also states the procedure, went from {k0} to {t0}." in said
+    assert "on levels 1 and 2 of one task" in said and "on the reward alone" not in said
+    assert f"{n} test episodes per level on objects that were not in training." in said
+    assert f"Practice level 1 (its text gives the method) went from {k1} passes to {t1}." in said
     from mrgym import gate
+    roles = gate.level_roles(mrgym.spec("Scanner/NoWrap-v1"))
+    assert (roles[1], roles[2]) == ("practice", "claim")                 # the words of the sentence are the registry's roles
     assert gate.claim_levels(mrgym.spec("Scanner/NoWrap-v1")) == [2, 3] and 0 not in gate.claim_levels(mrgym.spec("Scanner/NullTissue-v0"))
-    assert "first runs on one task, and training on a second task did not work" in said             # the one honest line
-    assert "[the recipe](docs/training.md)" in said and "[the full report](docs/experiments/results-27b.md)" in said
-    assert len(front.strip().splitlines()) <= 12 and not any(ln[:1].isdigit() and ". " in ln[:5] for ln in front.splitlines())
+    diff, lo, hi, instances = _paired_interval(_log(READOUT_FILES["v17"][0]), _log(READOUT_FILES["v17"][1]), ("NoWrap-v1", 2))
+    assert (f"Level 2, the only trained level whose text does not, went from {k2} to {t2}: {diff:+.1f} points [{lo:+.1f}, {hi:+.1f}] on "
+            f"{instances} objects;") in said
+    held = 0                                                            # per run: a trained level whose text does not give the method
+    for run, (b, t) in READOUT_FILES.items():                           # that gained at least 15 points with a lower bound above 5
+        trained_cells = {(r["env_id"], r["level"]) for r in stored["logs"][run] if r.get("phase") == "train"}
+        claim = [(e.split("/")[1], lv) for e, lv in trained_cells if gate.level_roles(mrgym.spec(e))[lv] == "claim"]
+        held += any(d >= 15 and low > 5 for d, low, _, _ in (_paired_interval(_log(b), _log(t), cell) for cell in claim))
+    assert f"(at least +15 points, lower bound above +5) was reached on such a level in {held} of {len(READOUT_FILES)} runs." in said
+    assert (held, len(READOUT_FILES)) == (2, 4)                         # what the stored episodes support today
+    assert "A second task did not train in 4 runs: 2 finished without a gain, 2 were ended by a stop rule." in said                       # the one honest line
+    engine = mrgym.ENGINE_ID.rsplit("-", 1)[-1]
+    assert report.MEASURED_ON == mrgym.ENGINE_ID or f"nothing has been trained on engine {engine}, the engine of this package, yet." in said
+    assert "[The recipe](docs/training.md)" in said and "[the full report](docs/experiments/results-27b.md)" in said
+    assert len(front.strip().splitlines()) <= 10 and not any(ln[:1].isdigit() and ". " in ln[:5] for ln in front.splitlines())
+    assert len(front.split("</p>")[1].strip().splitlines()) <= 5        # the paragraph under the figure
     for rel, (old, new) in report.pages(stored).items():
         assert old == new, f"{rel}: a generated block is stale; run docs/experiments/27b/report.py"
 
@@ -339,7 +374,9 @@ def test_the_front_page_says_what_it_is_before_it_shows_training_and_the_trainin
         assert f"<!-- {name}:START -->" in recipe
     lo, hi = (round(100 * x) for x in learn.ENTRY_BAND)
     assert f"{lo}-{hi} %" in _block(recipe, "RECIPE_PITFALLS")                              # the band of mrgym.learn, not a typed one
-    assert len(recipe.rstrip("\n").split("\n")) <= 220                                    # the recipe and what a trainer gets, on one page
+    # the recipe and what a trainer gets, on one page. 220 lines until 2026-11-29; the page now also prints the system message, the model
+    # settings, how to reproduce a calibration row, the GPU smoke and the rehearsal without a GPU (tests/test_training_page.py): 304
+    assert len(recipe.rstrip("\n").split("\n")) <= 310
     assert "(docs/training.md)" in readme[order[6]:order[7]]                                # the front page lists the page under Docs
 
 

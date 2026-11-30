@@ -108,7 +108,7 @@ def test_the_source_never_evaluates_text_and_never_looks_up_an_attribute_by_a_na
         elif isinstance(node, ast.Attribute):
             assert node.attr not in ("__globals__", "__builtins__", "__subclasses__", "__dict__", "system", "popen"), node.lineno
     assert imported == {"__future__", "ast", "bisect", "difflib", "functools", "itertools", "json", "math", "operator", "re", "string", "threading",
-                        "numpy", "scipy"}
+                        "time", "numpy", "scipy"}                       # time: the clock behind the step count (calc.MAX_SECONDS); no text reaches it
 
 
 def test_a_function_of_the_text_is_data_not_python():
@@ -161,12 +161,12 @@ BOMBS = [
 @pytest.mark.parametrize("text", BOMBS)
 def test_what_does_not_end_or_does_not_fit_is_refused_by_a_count(text, monkeypatch):
     monkeypatch.setattr(C, "MAX_STEPS", 400_000)                         # the same code path at a tenth of the limit: the suite stays fast
-    t0 = time.perf_counter()
+    t0 = time.thread_time()
     names = {}
     with pytest.raises(C.CalcError) as e:
         C.calc(text, names)
     assert e.value.kind == "value" and len(str(e.value)) <= 220, str(e.value)
-    assert time.perf_counter() - t0 < 3.0
+    assert time.thread_time() - t0 < 3.0
     C._trim(names)
     assert sum(C._size(v) for v in names.values()) <= C.MAX_KEPT + len(names)
 
@@ -200,9 +200,9 @@ def test_a_call_that_runs_to_the_limit_is_stopped_at_the_same_step_every_time():
         return runs[-1].steps, str(e.value), e.value.line
     text = ("def f(x, T1): return 1 - 2 * exp(-x / T1)\nn = 0\nbest = None\nwhile True:\n    n += 1\n    v = f(n, 900.0)\n"
             "    if best is None or v < best[0]:\n        best = (v, n)")
-    t0 = time.perf_counter()
+    t0 = time.thread_time()
     first = run(text)
-    seconds = time.perf_counter() - t0
+    seconds = time.thread_time() - t0
     full = C.MAX_STEPS
     C.MAX_STEPS = full // 10                                             # twice the same at a tenth of the limit (the suite stays fast)
     try:
@@ -211,8 +211,11 @@ def test_a_call_that_runs_to_the_limit_is_stopped_at_the_same_step_every_time():
         C.MAX_STEPS = full
     assert C.MAX_STEPS < first[0] <= C.MAX_STEPS + 64 and f"stopped after {C.MAX_STEPS} steps" in first[1] and first[2] in range(1, 9)
     assert "coarser grid" in first[1] and "names stay between calls" in first[1]
-    assert seconds < 20.0                                                # about five seconds on a 2024 server core; never a clock in calc itself
-    assert not [n for n in ("time", "perf_counter", "monotonic", "signal", "alarm") if n in vars(C)]
+    assert seconds < 20.0                                                # about five seconds on a 2024 server core
+    # The count decided: the one clock in calc (``MAX_SECONDS`` of this thread's processor time, the last line of defence
+    # since 2026-11-29; tests/test_calc_bounds.py) is far from a call that the count bounds, and it is no wall clock and no signal.
+    assert C.MAX_SECONDS >= 6 * seconds and C._clock is getattr(time, "thread_time", time.process_time)
+    assert not [n for n in ("perf_counter", "monotonic", "signal", "alarm", "sleep") if n in vars(C)]
 
 
 def test_the_same_text_gives_the_same_answer():

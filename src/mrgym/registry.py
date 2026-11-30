@@ -9,15 +9,21 @@ Id grammar (the Gymnasium one):  ``<Namespace>/<Name>-v<int>``, e.g. ``Scanner/N
 Levels are a keyword (``level=2``), not part of the id: a level changes the hidden-world prior, the budget, what is
 already acquired at reset and the hint tier of the task text, never the tools, the deliverable or the scoring rule.
 
-Every id carries a ``kind``:
+Every id carries a status (the keyword ``kind`` of the registration; the words are defined once, in docs/design.md,
+"Admission by control policies"):
     sandbox    no reward; for demos and for people
-    practice   scored, but its own gate rejects a level it would claim (for example: a fixed recipe passes); for
+    practice   scored, but its own gate rejects a level it measures (for example: a fixed recipe passes); for
                learning the instrument
-    admitted   scored, and the stored gate admits every level of the claim on the current engine: the reference policy
+    admitted   scored, and the stored gate admits every level it measures on the current engine: the reference policy
                passes, every policy that ignores the object fails, every listed ablation loses
     candidate  scored; the gate has not been run and stored on the current engine yet (development state)
-``kind`` is a claim; the stored gate result (``mrgym gate <id> --n 300 --write``) is the evidence, and ``mrgym check
-<id>`` fails when an id is listed as admitted without it.
+The status is a statement about the id; the stored gate result (``mrgym gate <id> --n 300 --write``) is the evidence,
+and ``mrgym check <id>`` fails when an id is listed as admitted without it.
+
+Every level has a role, declared in the registration (``practice_levels``): a practice level is one whose statement
+gives the method, a claim level is every other one (``mrgym.gate.level_roles``). A pass on a practice level shows that
+a stated procedure was carried out; only a claim level of an admitted id is evidence that the method was found. The
+role is a label: it changes nothing an episode serves or scores, and it is not part of the id's fingerprint.
 
 An id may also carry ``not_ready``: one sentence that says why it is known not to do on the current engine what its
 statement asks, before a gate stored on that engine can say so (an engine correction that takes away what the task
@@ -53,6 +59,7 @@ class EnvSpec:
     kind: str = "sandbox"               # sandbox | practice | admitted | candidate
     family: str = ""                    # package with ``task`` and ``controls`` modules ("" for a sandbox)
     levels: tuple = (1,)
+    practice_levels: tuple = ()         # the levels whose statement gives the method (a label; every other level is a claim level)
     default_level: int = 1
     max_steps: int = 64                 # tool calls per episode before truncation
     reward_range: tuple = (0.0, 1.0)
@@ -119,6 +126,9 @@ def register(id: str, entry_point: str, card: str, **kw) -> EnvSpec:
         raise Error(f"{id} is already registered")
     if id in retired:
         raise Error(f"{id} is retired; an id is never reused")
+    stray = [lv for lv in kw.get("practice_levels", ()) if lv not in kw.get("levels", (1,))]
+    if stray:
+        raise Error(f"{id}: practice_levels names level(s) {stray}, which are not registered")
     registry[id] = EnvSpec(id=id, entry_point=entry_point, card=card, **kw)
     return registry[id]
 
@@ -148,7 +158,8 @@ def make(id: str, **kwargs):
 
     Keywords: ``level`` (one of ``spec(id).levels``), ``seed`` (int, str, 32 hex digits, or None for fresh entropy),
     ``obs`` ("text" or "vision"), ``split`` ("train"; "heldout" needs MRGYM_SECRET), ``max_steps``, ``reveal_score``,
-    plus the environment's own keywords."""
+    plus the environment's own keywords. Every split serves the same distribution: splits are disjoint sets of
+    instances, not shifts of a range or of a world."""
     s = spec(id)
     if id in deprecated and id not in _warned:
         import warnings
@@ -165,11 +176,16 @@ def list_envs(namespace: str | None = None) -> list[str]:
 
 
 def card(id: str) -> dict:
-    """The environment card: authored fields, the registered claim (``kind``) and the stored evidence, if any: the
-    gate result (``mrgym gate <id> --write``) and the validity table (``mrgym validate --perturb <id> --write``)."""
+    """The environment card: authored fields, the registered status (``kind``), the role of every level and the stored
+    evidence, if any: the gate result (``mrgym gate <id> --write``) and the validity table (``mrgym validate --perturb
+    <id> --write``). ``practice_levels`` holds every practice level: the ones the family keeps out of the gate and the
+    ones the registration declares (``mrgym.gate.level_roles``)."""
     from . import gate, perturb
     s = spec(id)
     c = dict(_load(s.card)(), kind=s.kind, levels_registered=list(s.levels), default_level=s.default_level)
+    if s.family:
+        c["level_roles"] = gate.level_roles(s)
+        c["practice_levels"] = [lv for lv, role in c["level_roles"].items() if role == "practice"]
     c["gate"] = gate.load(id)
     c["validity"] = perturb.load(id)
     c["status"] = gate.status_line(s, c["gate"])
