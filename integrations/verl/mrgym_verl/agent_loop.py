@@ -3,7 +3,11 @@
 Registered as ``mrgym_agent`` (``config/agent_loops.yaml``). The dataset row names the instance in ``extra_info``
 (``mrgym_verl.instances``): a fixed one (``env_id``, ``level``, ``seed``, ``split``) for evaluation rows, or
 ``curriculum: true`` for a training row, whose instance the curriculum hook issues per group (verl gives the ``n``
-rollouts of one prompt the same ``uid``). The row's ``prompt`` is a placeholder; the first messages come from
+rollouts of one prompt the same ``uid``). An evaluation row may also name its episode (``episode``: the index among
+the episodes of its instance; ``mrgym_verl.resume``), which then replaces the trainer's rollout number in the log
+and in the record's folder, and the block of the readout it is played in (``readout_order``, ``block``;
+``mrgym_verl.order``), which the line and the record of the episode then carry. The row's ``prompt`` is a
+placeholder; the first messages come from
 ``env.reset()`` through ``mrgym_verl.episode.Episode``, so they are those of ``mrgym run-agent``.
 
 What verl gets back (``AgentLoopOutput``)
@@ -43,7 +47,7 @@ from verl.experimental.agent_loop.agent_loop import AgentLoopBase, AgentLoopOutp
 from verl.experimental.agent_loop.tool_parser import ToolParser
 from verl.utils.profiler import simple_timer
 
-from . import AGENT_NAME, instances, stoprules
+from . import AGENT_NAME, instances, order, stoprules
 from .agent_loop_view import template_view
 from .episode import Episode, episode_dir, free_dir
 
@@ -103,6 +107,8 @@ class MRGymAgentLoop(AgentLoopBase):
     async def run(self, sampling_params: dict[str, Any], **kwargs) -> AgentLoopOutput:
         info = dict(kwargs.get("extra_info") or {})
         uid, session = str(kwargs.get("uid") or uuid4().hex), int(kwargs.get("session_id") or 0)
+        if info.get("episode") is not None:                              # a row of a readout part that continues names the episode it is
+            session = int(info["episode"])                               # (mrgym_verl.resume); such a row is played once (VAL_N=1)
         phase = str(info.get("phase") or "train")
         hook, hook_step = None, None
         if info.get("curriculum"):
@@ -119,8 +125,10 @@ class MRGymAgentLoop(AgentLoopBase):
 
         ep = Episode(env_id, level, seed, split, tool_call_limit=self.tool_call_limit, calc=self.calc_tool,
                      max_reply_tokens=self.max_tokens_per_turn, signal=self.signal)
+        where = dict(phase=phase, step=step, step_source=step_source, uid=uid, session=session)
+        where.update(order.fields(info))                                 # a row of a readout played in blocks names its block (mrgym_verl.order)
         try:
-            return await self._play(ep, sampling_params, dict(phase=phase, step=step, step_source=step_source, uid=uid, session=session), hook)
+            return await self._play(ep, sampling_params, where, hook)
         finally:
             ep.close()
 
@@ -231,4 +239,4 @@ class MRGymAgentLoop(AgentLoopBase):
                         base_url="inproc://verl-rollout", command=f"python -m verl.trainer.main_ppo (integrations/verl/launch.sh, run {self.run_name})")
         stoprules.append(os.path.join(self.record_dir, "episodes.jsonl"),
                          stoprules.line(result, phase=where["phase"], step=where["step"], step_source=where["step_source"], uid=where["uid"],
-                                        session=where["session"]))
+                                        session=where["session"], **{k: where[k] for k in order.FIELDS if k in where}))

@@ -15,11 +15,15 @@ What is shown
     fire on a run without reward and stay quiet on a run that learns; the readout pairs base and trained
   * the three node entry scripts share one bootstrap block, name no bucket, and ``calibrate.sh`` resumes after a kill
     (the full simulations with their outputs are in integrations/verl/SIMULATION.md)
+  * ``calibrate.sh`` with a task addendum (``CAL_ADDENDUM_URI``): the text is in the first user message of the named cell
+    and of no other, the records, ``run_config.json`` and the summary name it, and a start with another file, with none
+    or with a file that cannot be used is refused before anything is played
 
 The parts that import verl (``agent_loop``, ``checkpoint``, ``dryrun``) are exercised by ``test_verl_adapter_verl.py``,
 which is skipped where verl is not installed.
 """
 import glob
+import hashlib
 import json
 import os
 import re
@@ -38,7 +42,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VERL = os.path.join(ROOT, "integrations", "verl")
 sys.path.insert(0, VERL)
 
-from mrgym_verl import calsum, instances, mixstub, readout, smokecheck, stoprules, store  # noqa: E402
+from mrgym_verl import addendum, calsum, instances, mixstub, readout, smokecheck, stoprules, store  # noqa: E402
 from mrgym_verl.episode import Episode, episode_dir, play_chat  # noqa: E402
 
 NOWRAP = "Scanner/NoWrap-v1"
@@ -289,6 +293,19 @@ def test_stop_rules():
     assert "decision: STOP no_reward" in stoprules.text_table(stoprules.decide(dead, cfg))
 
 
+def test_template_verdict_accepts_only_what_the_job_names():
+    played = ["bad_json", "context_cap", "cut", "prior", "reference", "text_only"]
+    assert smokecheck.template_verdict({}, [], known=played) == dict(ok=True, accepted={}, refused={}, allowed=[])
+    v = smokecheck.template_verdict({"text_only": 4}, [""], known=played)                 # the switch is empty: any difference stops the job
+    assert not v["ok"] and v["refused"] == {"text_only": 4} and v["accepted"] == {}
+    v = smokecheck.template_verdict({"text_only": 4}, ["text_only"], known=played)
+    assert v["ok"] and v["accepted"] == {"text_only": 4} and v["refused"] == {}
+    v = smokecheck.template_verdict({"text_only": 4, "reference": 1}, ["text_only"], known=played)   # another behaviour differs too: not accepted
+    assert not v["ok"] and v["refused"] == {"reference": 1}
+    with pytest.raises(ValueError, match="not a behaviour of the gate"):
+        smokecheck.template_verdict({"text_only": 4}, ["textonly"], known=played)
+
+
 def test_smokecheck_names_the_cause():
     ok_rows = _rows(1, [1, 0, 0, 1, 0, 1, 1, 0])
     log = "step:1 - critic/score/mean:0.5 - actor/grad_norm:0.1 - timing_s/step:300.5\n"
@@ -445,6 +462,73 @@ def test_calibrate_script_resumes_after_a_kill(tmp_path):
         arms = json.load(f)
     assert arms["complete"] and set(arms) >= {"train_arms", "base_rate", "rule", "cells"}
     assert not _leftovers(str(tmp_path))
+
+
+def test_calibrate_script_takes_a_task_addendum_and_keeps_one_per_records_folder(tmp_path, capsys):
+    hint = "Hint. Find the extent of the object along both axes before you choose the field of view."
+    first, other, bad = tmp_path / "hint-a.json", tmp_path / "hint-b.json", tmp_path / "bad.json"
+    first.write_text(json.dumps({"label": "hint-a", "texts": {NOWRAP: {"2": hint}}}))
+    other.write_text(json.dumps({"label": "hint-b", "texts": {NOWRAP: {"2": hint + " Then plan."}}}))
+    bad.write_text(json.dumps({"label": "bad", "texts": {NOWRAP: {"9": hint}}}))
+    sha = hashlib.sha256(first.read_bytes()).hexdigest()
+    named = dict(label="hint-a", sha256=sha)
+    runs = tmp_path / "out" / "runs"
+
+    def job(run_id, **more):
+        env = dict(PATH=os.environ["PATH"], HOME=os.environ.get("HOME", "/tmp"), MRGYM_STUB="1", STUB_SKIP_VENV="1", STUB_PYTHON=sys.executable,
+                   RUN_ID=run_id, OUT_URI=str(tmp_path / "out"), REPO_SRC=ROOT, WORK_ROOT=str(tmp_path / ("work_" + run_id)), HOLD_S="0", HEARTBEAT_S="0",
+                   SYNC_EVERY="1", MODEL_HF="stand-in/none", MODEL_NAME="mix:0.5:0.0", CAL_PLAN=f"{NOWRAP}:2,3", CAL_N="2", CAL_K="2", CAL_WORKERS="2",
+                   CAL_PROCS="1", OMP_NUM_THREADS="1", SUMMARY_EVERY="0", **more)
+        return subprocess.run(["bash", os.path.join(VERL, "node", "calibrate.sh")], env=env, capture_output=True, text=True, timeout=150)
+
+    def records(run_id):
+        return sorted(glob.glob(str(runs / run_id / "records" / "cal" / "episodes" / "*" / "*" / "*" / "*" / "*" / "record.json")))
+
+    p = job("h1", CAL_ADDENDUM_URI=str(first))
+    assert p.returncode == 0, p.stdout[-3000:]
+    assert f"the task addendum 'hint-a' (sha256 {sha[:12]}): texts for {NOWRAP}:2" in p.stdout and "self-test ok: 4 episodes, pass 1.0" in p.stdout
+    assert "calibration complete: 8 episode record(s)" in p.stdout and len(records("h1")) == 8
+    for path in records("h1"):                                           # the text is in the statement of level 2 and of no other; every record says so
+        with open(path) as f:
+            rec = json.load(f)
+        with open(os.path.join(os.path.dirname(path), "messages.json")) as f:
+            said = json.load(f)["messages"][1]["content"]
+        assert rec["status"] == "completed" and (f"\n\n{hint}\n\nLimits. " in said) == (rec["level"] == 2) and (hint in said) == (rec["level"] == 2)
+        assert rec["harness"]["task_addendum"] == dict(named, applied=rec["level"] == 2, text_sha256=hashlib.sha256(hint.encode()).hexdigest() if rec["level"] == 2 else None)
+    cal = str(runs / "h1" / "records" / "cal")
+    with open(os.path.join(cal, "run_config.json")) as f:
+        cfg = json.load(f)
+    assert cfg["invocations"] and all(i["task_addendum"] == named for i in cfg["invocations"])
+    with open(runs / "h1" / "calibration_summary.json") as f:
+        assert json.load(f)["task_addendum"] == named
+    with open(runs / "h1" / "calibration_summary.md") as f:
+        assert f.readline().startswith(f"Calibration of `mix:0.5:0.0`, with the task addendum `hint-a` (sha256 {sha[:12]}): 8 episodes, ")
+    with open(runs / "h1" / "train_arms.json") as f:
+        assert json.load(f)["task_addendum"] == named
+    # another file, no file, a file that cannot be used, no file at the URI: refused before the self-test, and nothing is left that blocks a start
+    before = {path: open(path).read() for path in records("h1")}
+    for run_id, more, said in (("h2", dict(CAL_ADDENDUM_URI=str(other), CAL_FROM_URI=str(runs / "h1" / "records")), "this call gives the task addendum 'hint-b' (sha256 "),
+                               ("h3", dict(CAL_FROM_URI=str(runs / "h1" / "records")), "this call gives no task addendum"),
+                               ("h4", dict(CAL_ADDENDUM_URI=str(bad)), f"{NOWRAP} has no level '9'"),
+                               ("h5", dict(CAL_ADDENDUM_URI=str(tmp_path / "absent.json")), "no such file, or no access to it")):
+        p = job(run_id, **more)
+        assert p.returncode == 2 and "REFUSED " in p.stdout and said in p.stdout and "nothing was played, no marker was written" in p.stdout, p.stdout[-2000:]
+        assert ("holds model episodes played with the task addendum 'hint-a'" in p.stdout) == ("CAL_FROM_URI" in more)
+        assert "self-test ok" not in p.stdout and "servers ready" not in p.stdout and not records(run_id)
+        assert not (runs / run_id / "FAILED.txt").exists() and not (runs / run_id / "DONE.txt").exists()
+    assert {path: open(path).read() for path in records("h1")} == before
+    assert not _leftovers(str(tmp_path))
+    # the same rule on records played without one, and on a folder that holds nothing yet
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    (plain / "run_config.json").write_text(json.dumps({"invocations": [{"models": ["m"]}]}))
+    capsys.readouterr()
+    assert addendum.main(["--records", str(plain), "--file", str(first)]) == 3
+    assert f"{plain} holds model episodes played with no task addendum; this call gives the task addendum 'hint-a'" in capsys.readouterr().err
+    assert addendum.main(["--records", str(plain), "--records", str(tmp_path / "absent")]) == 0 and capsys.readouterr().out == ""
+    assert addendum.main(["--records", cal, "--records", str(tmp_path / "absent"), "--file", str(first)]) == 0
+    assert capsys.readouterr().out == f"the task addendum 'hint-a' (sha256 {sha[:12]}): texts for {NOWRAP}:2\n"
+    assert calsum.task_addendum(cal) == {"task_addendum": named} and calsum.task_addendum(str(plain)) == {} == calsum.task_addendum(str(tmp_path / "absent"))
 
 
 def test_calibrate_uses_the_environments_own_limit(mix, tmp_path):

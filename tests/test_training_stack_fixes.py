@@ -571,3 +571,17 @@ def test_stored_logs_are_read_compressed():
     assert len(stoprules.load(os.path.join(RESULTS, "test_base_v17.jsonl.gz"))) == 384
     with gzip.open(os.path.join(RESULTS, "test_base_v17.jsonl.gz"), "rt") as f:
         assert json.loads(f.readline())["phase"] == "test"
+
+
+def test_a_trainer_that_dies_for_no_reason_of_the_recipe_leaves_no_failure_marker():
+    """A run lost five steps before its end to a collective operation that timed out on one GPU; the script then blamed
+    the share of cut episodes and wrote the marker that forbids a restart. A crash that the log does not attribute to
+    the recipe (out of memory, parser, no reward) ends the job without a marker; episodes cut by length never do."""
+    lib = open(os.path.join(ROOT, "integrations", "verl", "node", "lib.sh"), encoding="utf-8").read()
+    train = open(os.path.join(ROOT, "integrations", "verl", "node", "train.sh"), encoding="utf-8").read()
+    body = lib.split("crashed() {", 1)[1].split("\n}\n", 1)[0]
+    assert "FAILED.txt" not in body and "exit 75" in body and "final_sync" in body and "upload_logs" in body
+    assert 'crashed "training ended with exit code $RC before step $TOTAL_STEPS' in train
+    assert 'grep -q "context overflow" "$W/out/verdict.txt"; then fail "training:' in train
+    assert '[ "$RC" = 0 ] || crashed "readout $1: the evaluation ended with exit code $RC' in train
+    assert 'fail "training ended with exit code' not in train and '|| fail "readout $1: the evaluation ended' not in train

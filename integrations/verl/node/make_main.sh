@@ -1,7 +1,7 @@
 #!/bin/bash
 # Make the single script a job runs: an entry script of this folder with the parameters of one launch written in.
 #
-#   bash make_main.sh <calibrate|train_smoke|train> <env file> <output file>
+#   bash make_main.sh <calibrate|serve_smoke|train_smoke|train> <env file> <output file>
 #
 # The env file holds `NAME=value` or `export NAME=value` lines (comments and blank lines are skipped); it stays outside
 # the repository (it names the output location). The output is the entry script with those lines as `export`

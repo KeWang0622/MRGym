@@ -18,8 +18,18 @@ What stands in for what
                       same function the verl checkpoint callback uses (``store.publish_checkpoint``)
 
 ``SIM_DIE_AT_STEP=N`` kills this process with SIGKILL after the rollouts of step N and before its update: a
-preemption. ``SIM_FORCE_CUT=1`` ends every episode at a first reply cut by the token limit (for showing that the
-checks name that cause). Nothing printed here is a result about any model.
+preemption. ``SIM_DIE_IN_PART=<name>`` with ``SIM_DIE_AFTER_EPISODES=K`` does the same inside an evaluation whose
+record folder has that name (``test_base``, ``test_trained``): K of its episodes are played to the end, scattered over
+the instances as the episodes of an interrupted evaluation are, the process waits ``SIM_DIE_WAIT_S`` seconds (0; time
+for the mirror to copy the log) and kills itself. An evaluation with K episodes or fewer is not killed.
+``SIM_DIE_IN_PART=block<N>`` does it inside block N of a readout played in blocks (``READOUT_ORDER=abba``).
+``SIM_FORCE_CUT=1`` ends every episode at a first reply cut by the token limit (for showing that the checks name that
+cause). Nothing printed here is a result about any model.
+
+A validation row that names its episode (``extra_info.episode``, written by ``mrgym_verl.resume`` for a readout part
+that continues) is played as that episode: its number is the ``session`` of the line, as in the agent loop. A row that
+names its block (``extra_info.readout_order``, ``extra_info.block``; ``mrgym_verl.order``) gives both to the line and
+to the record of its episodes, as in the agent loop.
 """
 from __future__ import annotations
 
@@ -27,6 +37,7 @@ import concurrent.futures
 import json
 import math
 import os
+import random
 import signal
 import sys
 import time
@@ -36,7 +47,7 @@ import numpy as np
 
 from mrgym.agents import chat
 
-from . import instances, stoprules, store
+from . import instances, order, stoprules, store
 from .episode import Episode, episode_dir, free_dir, play_chat
 
 
@@ -66,6 +77,7 @@ class Sim:
         self.q, self.workers = env("SIM_IDLE_SHARE", 0.1, float), min(2, env("SIM_WORKERS", 2, int))
         self.resume = env("RESUME_MODE", "auto")
         self.die_at = env("SIM_DIE_AT_STEP", None, int)
+        self.die_in, self.die_after, self.die_wait = env("SIM_DIE_IN_PART"), env("SIM_DIE_AFTER_EPISODES", 0, int), env("SIM_DIE_WAIT_S", 0.0, float)
         self.force_cut = env("SIM_FORCE_CUT", "0") == "1"
         self.theta, self.step = env("SIM_THETA0", -0.4, float), 0
         self.log = os.path.join(self.records, "episodes.jsonl")
@@ -122,15 +134,16 @@ class Sim:
                 result = play_chat(ep, client)
             agent = env("RUN_NAME", "sim")
             out = os.path.join(self.records, job["phase"], f"step_{job['step']:06d}")
+            block = job.get("block") or {}                               # {readout_order, block} of a row that names its block
             training = dict(phase=job["phase"], step=job["step"], step_source="trainer", uid=job["uid"], session=job["session"],
-                            attempt=os.environ.get("MRGYM_ATTEMPT", "0"), policy_p=job["p"])
+                            attempt=os.environ.get("MRGYM_ATTEMPT", "0"), policy_p=job["p"], **block)
             ep.write_record(free_dir(episode_dir(out, agent, job["env_id"], job["level"], job["seed"], job["session"]), job["uid"]), agent=agent, model=model,
                             sampler=dict(temperature=1.0, max_tokens=self.max_tokens), episode=job["session"],
                             base_url=client.url, training=training, command="python -m mrgym_verl.sim (integrations/verl/launch.sh, MRGYM_STUB=1)")
             followed = [t["text"] for t in ep.turn_log if (t["text"] or "").startswith("policy=")]
             result["action"] = None if not followed or followed[0] == "policy=idle" else float(followed[0] == "policy=reference")
             stoprules.append(self.log, stoprules.line(result, phase=job["phase"], step=job["step"], step_source="trainer", uid=job["uid"],
-                                                      session=job["session"], context_tokens=None))
+                                                      session=job["session"], context_tokens=None, **block))
             return result
         finally:
             ep.close()
@@ -144,9 +157,16 @@ class Sim:
         for row in self.val_rows:
             x, uid = row["extra_info"], uuid.uuid4().hex
             for s in range(self.val_n):
+                session = s if x.get("episode") is None else int(x["episode"])       # a row that names its episode (mrgym_verl.resume)
                 jobs.append(dict(env_id=x["env_id"], level=x["level"], seed=x["seed"], split=x["split"], phase=x.get("phase") or self.val_phase,
-                                 step=self.step, uid=uid, session=s, p=self.p, k=k))
+                                 step=self.step, uid=uid, session=session, p=self.p, k=k, block=order.fields(x)))
                 k += 1
+        here = {os.path.basename(os.path.normpath(self.records))} | {f"block{j['block']['block']}" for j in jobs if j["block"]}
+        if self.die_in and self.die_in in here and 0 < self.die_after < len(jobs):
+            self._run([jobs[i] for i in sorted(random.Random(self.die_after).sample(range(len(jobs)), self.die_after))])
+            print(f"[sim] SIM_DIE_IN_PART={self.die_in}: killed after {self.die_after} of the {len(jobs)} episodes of this evaluation", flush=True)
+            time.sleep(self.die_wait)
+            os.kill(os.getpid(), signal.SIGKILL)
         results = self._run(jobs)
         cells: dict = {}
         for j, r in zip(jobs, results):

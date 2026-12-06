@@ -15,7 +15,8 @@ What runs
      limit), ``context_cap`` (played with a response length too small for the episode).
   4. Checks per trajectory: lengths agree; the mask is 1 exactly on the scripted tokens; log-probs are 0 off the mask;
      the reward equals the pass of the same calls played straight on the environment; the token stream equals a
-     from-scratch chat-template rendering of the final conversation; the stored record lacks no required field.
+     from-scratch chat-template rendering of the final conversation (a difference is accepted only for the behaviours
+     named by ``--allow-template-diff``, and the report lists them); the stored record lacks no required field.
   5. One training row per (cell, seed) goes through the curriculum hook instead of naming its instance.
   6. verl's GRPO advantage per group, and (``--grad-step``) verl's PPO policy loss on a tiny random causal LM with a
      LoRA adapter: one optimizer step, adapter saved, reloaded, logits compared. The sequences are cropped and their
@@ -45,7 +46,7 @@ from mrgym import policies
 from mrgym import record as mrecord
 from mrgym.agents.runner import parse_seeds, policy_recipe
 
-from . import AGENT_NAME, instances, stoprules
+from . import AGENT_NAME, instances, smokecheck, stoprules
 from .episode import Episode
 
 FAILURES = ("text_only", "bad_json", "cut", "context_cap")
@@ -253,6 +254,7 @@ async def main_async(a) -> dict:
     # ---- incremental stream against a from-scratch rendering of the final conversation
     same = diff = 0
     first_diff = None
+    diff_by = collections.Counter()
     kwargs = dict(cfg.data.get("apply_chat_template_kwargs", {}) or {})
     strip = lambda t: re.sub(r"<think>.*?</think>\s*", "<think></think>", t, flags=re.DOTALL)   # noqa: E731
     for job, out, _ in results:
@@ -267,11 +269,16 @@ async def main_async(a) -> dict:
             same += 1
         else:
             diff += 1
+            diff_by[job[3]] += 1
             if first_diff is None:
                 x, y = strip(full), strip(stream)
                 i = next((i for i, (p, q) in enumerate(zip(x, y)) if p != q), min(len(x), len(y)))
                 first_diff = dict(job=list(job), at_char=i, template=x[max(0, i - 160): i + 200], stream=y[max(0, i - 160): i + 200])
-    report["checks"]["stream_vs_full_template"] = dict(identical=same, different=diff, first_difference=first_diff)
+    verdict = smokecheck.template_verdict(dict(diff_by), [x.strip() for x in a.allow_template_diff.split(",")],
+                                          known=sorted({job[3] for job, _, _ in results}))
+    report["checks"]["stream_vs_full_template"] = dict(identical=same, different=diff, different_by_behaviour=dict(diff_by),
+                                                       accepted=verdict["accepted"], refused=verdict["refused"], ok=verdict["ok"],
+                                                       first_difference=first_diff)
 
     # ---- records and the episode log
     missing, n_rec = collections.Counter(), 0
@@ -472,6 +479,8 @@ def main(argv=None) -> int:
     ap.add_argument("--small-response", type=int, default=600, help="response length of the context_cap behaviour")
     ap.add_argument("--grad-step", action="store_true")
     ap.add_argument("--ray", action="store_true")
+    ap.add_argument("--allow-template-diff", default="", help="behaviours, comma separated, for which a token stream that differs from the "
+                    "chat template's rendering is accepted (e.g. text_only); the report lists what was accepted")
     ap.add_argument("--out", required=True)
     ap.add_argument("--tokens-only", action="store_true", help="print the token table of --cells with this tokenizer and exit (no verl needed)")
     ap.add_argument("--chat-kwargs", default="", help='with --tokens-only: chat-template switches, "k=v k=v"')
@@ -498,7 +507,7 @@ def main(argv=None) -> int:
     ok = (not any(c["trajectory_failures"].values()) and c["masked_tokens_equal_sampled_tokens"] and c["advantage_zero_off_mask"]
           and c["records"]["written"] == c["records"]["expected"] and not c["records"]["missing_fields"]
           and c["curriculum_rows"]["one_instance_per_group"] and c["curriculum_rows"]["distinct_seeds"]
-          and c["checkpoint_callback"]["global_step"] == 5 and c["stream_vs_full_template"]["different"] == 0
+          and c["checkpoint_callback"]["global_step"] == 5 and c["stream_vs_full_template"]["ok"]
           and (not a.grad_step or (c["grad_step"]["finite"] and c["grad_step"]["restore_max_abs_diff"] < 1e-5))
           and (not a.ray or (c["ray_actor"]["same_group_same_instance"] and c["ray_actor"]["other_group_other_seed"])))
     print(json.dumps({k: report[k] for k in ("versions", "builder", "loop", "episodes", "wall_s", "tokens", "checks")}, indent=1, default=str))

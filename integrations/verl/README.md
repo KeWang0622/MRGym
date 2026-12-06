@@ -24,15 +24,22 @@ registered id. The seed and the episode config never enter a tool description, a
 | `mrgym_verl/checkpoint.py`, `store.py` | Checkpoint callback: every `global_step_N` leaves the node, then its manifest (files and sizes), then `LATEST`; the mirror of a folder uploads in the same order; a restore checks the manifest and falls back to the newest complete checkpoint; `s3://` or a directory |
 | `mrgym_verl/stoprules.py` | The per-episode log, the per-step table and the stop rules (sequential test on the dev instances, no-reward stop, ...) |
 | `mrgym_verl/readout.py` | Final readout: trained minus base, paired on the same held-out instances (`mrgym.stats`); per cell with its role and the kind of its level, the pre-registered verdict on claim levels, the detectable difference of every comparison |
-| `mrgym_verl/commit.py` | The commitment to the held-out instance list, written before the secret split is opened, and the log that refuses a second read under one run id |
+| `mrgym_verl/commit.py` | The commitment to the held-out instance list, written before the secret split is opened, and the log that refuses a second read under one run id. `key_id` in `commitment.json` (and in `run_config.json` of the readout's records) names the secret that was used without giving it |
+| `mrgym_verl/resume.py` | A readout part that was interrupted continues: which episodes of the list are finished, the rows of those that are left, and the one line per episode that the readout uses |
+| `mrgym_verl/order.py` | When the two models of the readout are played (`READOUT_ORDER` of `train.sh`): `ab`, the base part and then the trained part, or `abba`, four blocks on two halves of the seeds (base, trained, trained, base); the split rule, the blocks, and what the lines of a readout say about the order and the time of each block |
 | `mrgym_verl/budget.py` | `TOKENS_PER_GPU` from the episode length and the memory the GPUs report |
 | `mrgym_verl/prompt.py` | The block of `docs/training.md` that prints the system message, the model settings and the derived values |
 | `mrgym_verl/calsum.py` | Summary of a calibration: the cells in the 20 - 60 % band, episode lengths and cost |
+| `node/models.json`, `mrgym_verl/profiles.py` | Model profiles (`MODEL_PROFILE=<name>` of `calibrate.sh` and `serve_smoke.sh`): weights, server environment, parsers, thinking levels, servers per node, context and sampler of one open-weight model, each value with the page it was read from; `profiles.py table` prints them, `check` tests the file |
+| `mrgym_verl/lora.py` | A trained LoRA adapter for `calibrate.sh` (`CAL_ADAPTER_URI`): fetches a `global_step_N` checkpoint (the model files of the ranks, not the optimizer) or a PEFT adapter folder, converts a checkpoint to the PEFT layout a model server loads (torch and safetensors are imported by that step only), hashes its content, compares its layers with the base weights, and keeps one records folder to one model |
+| `mrgym_verl/addendum.py` | The task addendum of a calibration (`CAL_ADDENDUM_URI` of `calibrate.sh`): checks the file, and that the records folders of the job were played with the same one |
+| `mrgym_verl/dropped.py` | The note in `run_config.json` of a calibration's records about a server the job dropped: `calibrate.sh` asks every server for one token during its plan, and one that stops generating leaves the job (`WATCH_EVERY`, `WATCH_TIMEOUT`) |
+| `mrgym_verl/servesmoke.py` | The report and the verdict of the serve smoke; the server's own error text from its logs |
 | `mrgym_verl/smokecheck.py` | One-line cause of a failed trainer run (out of memory, parser mismatch, context overflow) |
 | `mrgym_verl/dryrun.py` | The adapter with verl's own classes and the model's tokenizer on CPU (the "CPU gate" of the node scripts) |
 | `mrgym_verl/sim.py`, `mixstub.py` | GPU-free stand-ins for the trainer and the model server ([SIMULATION.md](SIMULATION.md)) |
 | `overrides.sh`, `launch.sh`, `config/agent_loops.yaml` | The Hydra overrides, the launcher (restore, dataset, hook, then verl), the loop's options |
-| `node/calibrate.sh`, `train_smoke.sh`, `train.sh`, `lib.sh`, `serve.sh`, `make_main.sh` | Entry scripts for one 8-GPU node. Parameters are environment variables, documented in one block at the top of each |
+| `node/calibrate.sh`, `serve_smoke.sh`, `train_smoke.sh`, `train.sh`, `lib.sh`, `serve.sh`, `make_main.sh` | Entry scripts for one 8-GPU node. Parameters are environment variables, documented in one block at the top of each |
 
 ## Reward, limits, splits
 
@@ -71,13 +78,35 @@ everything under `OUT_URI/runs/RUN_ID/`. `node/make_main.sh <entry> <env file> <
 an entry script, for a job system that takes a single script.
 
 Each script is resumable under the same `RUN_ID` until it has written `DONE.txt` or `FAILED.txt`; after that the run
-id does nothing. A calibration can continue from the records of an earlier one (`CAL_FROM_URI`).
+id does nothing. A calibration can continue from the records of an earlier one (`CAL_FROM_URI`), with the same
+sampler: records played with other request parameters are refused, and the stored runs sent none.
+
+Model profiles (`MODEL_PROFILE`) that have served on a node, December 2026: `qwen3.8-27b` (the runs of
+[docs/training.md](../../docs/training.md)); the serve smoke passed for `gemma-4-31b-it`, `gpt-oss-120b`,
+`muse-glimmer-30b`, `qwen3.5-122b-a10b`, `qwen3.5-9b` and `qwen4-35b-a3b`; `gemma-4-12b-it` played a calibration of
+every level. The `unverified` items of `node/models.json` were written before these runs.
+
+`calibrate.sh` scores a trained adapter with the same protocol as the base model: `CAL_ADAPTER_URI` names a checkpoint
+of `train.sh` (`.../runs/<RUN_ID>/remote/ckpt/global_step_N`) or a PEFT adapter folder, the servers start with LoRA on
+(no variant with speculative decoding) and the adapter under `CAL_ADAPTER_NAME` (default `trained`), and every request
+names it. The records folder names the adapter in `run_config.json` (URI, step, sha256 of its content, the base model)
+and holds one model: the base model and an adapter, or two adapters, never share one. The header of `calibrate.sh`
+has the details. Run on a node once (2026-12-06): a step-80 checkpoint of `train.sh` was read and converted, the
+servers loaded it, and 150 episodes on three cells were played under the adapter's name; the job was interrupted once
+and continued from its records. The tests and the simulation cover the rest ([SIMULATION.md](SIMULATION.md)).
+
+For an experiment on the task text, `CAL_ADDENDUM_URI` names a JSON file with a text for some cells (a task addendum,
+`mrgym run-agent --task-addendum`). The harness puts the text of a cell into the first user message of its episodes,
+as a paragraph of its own before the Limits block; the other cells are played unchanged. The episode records, the
+invocations in `run_config.json` and the first line of the summary name the addendum, and a records folder holds one
+addendum, or none. Without the variable nothing changes. Not run on a node yet.
 
 | Script | Output under `OUT_URI/runs/RUN_ID/` |
 |---|---|
 | `calibrate.sh` | `records/cal/episodes/...`, `calibration_summary.{json,md}`, `train_arms.json`, `logs/`, `DONE.txt` or `FAILED.txt` |
+| `serve_smoke.sh` | `serve_smoke_report.{json,txt}` (also when it fails), `gpu_mem_peak.txt`, `episodes/<start>/<thinking level>/`, `logs/` (with the servers' logs), `DONE.txt` (`SERVE SMOKE PASS`); a failed smoke writes no marker and can be started again |
 | `train_smoke.sh` | `smoke_report.json`, `gpu_mem_peak.txt`, `run_a.log`, `run_b.log`, `dryrun.log`, `attempts/<start>/{ckpt,records}`, `DONE.txt` (`SMOKE PASS`) or `FAILED.txt` (`smoke: <stage>: <reason>`) |
-| `train.sh` | `remote/ckpt/{LATEST,global_step_N/MANIFEST.json}`, `remote/records/`, `remote/metrics.{json,txt}`, `remote/STOP.json` (when a rule stopped it), `remote/commitment/` (before the secret split is opened), `remote/test_base/`, `remote/test_trained/`, `readout.{json,txt}`, `DONE.txt` |
+| `train.sh` | `remote/ckpt/{LATEST,global_step_N/MANIFEST.json}`, `remote/records/`, `remote/metrics.{json,txt}`, `remote/STOP.json` (when a rule stopped it), `remote/commitment/` (before the secret split is opened), `remote/test_base/`, `remote/test_trained/` (with `READOUT_ORDER=abba` also `BLOCK_<n>_DONE` in them), `readout.{json,txt}`, `DONE.txt` |
 
 Memory and sequence lengths for a 27B model on one node, on paper: `python docs/experiments/27b/compute.py`, and
 sections 5 and 8 of [the plan written before the runs](../../docs/experiments/prereg-27b.md).

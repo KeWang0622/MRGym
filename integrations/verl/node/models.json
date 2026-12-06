@@ -1,0 +1,490 @@
+{
+ "schema": "mrgym-model-profiles/1",
+ "about": [
+  "Model profiles of the calibration job and of the serve smoke (calibrate.sh, serve_smoke.sh: MODEL_PROFILE=<name>).",
+  "Read by integrations/verl/mrgym_verl/profiles.py. A value that no primary source states is the string \"unverified\"",
+  "or is listed under the profile's \"unverified\"; every other value names its references under \"sources\".",
+  "Layouts are for one node of 8 cards of 141 GB. Only the layout of the reference profile has been run."
+ ],
+ "references": {
+  "vllm-pypi": {"url": "https://pypi.org/project/vllm/#history", "read": "2026-12-05", "says": "latest release 0.34.0 of 2026-11-16; 0.33.0 of 2026-11-02"},
+  "vllm-0.33-tool-parsers": {"url": "https://github.com/vllm-project/vllm/blob/v0.33.0/vllm/tool_parsers/__init__.py", "read": "2026-12-05", "says": "registered names include qwen3_coder, gemma4, muse_glimmer, openai; no qwen4"},
+  "vllm-0.33-reasoning-parsers": {"url": "https://github.com/vllm-project/vllm/blob/v0.33.0/vllm/reasoning/__init__.py", "read": "2026-12-05", "says": "registered names include qwen3, gemma4, muse_glimmer, openai_gptoss; no qwen4"},
+  "vllm-0.33-registry": {"url": "https://github.com/vllm-project/vllm/blob/v0.33.0/vllm/model_executor/models/registry.py", "read": "2026-12-05", "says": "Qwen3_5ForConditionalGeneration, Qwen3_5MoeForConditionalGeneration, Gemma4ForConditionalGeneration, Gemma4UnifiedForConditionalGeneration, MuseGlimmerForConditionalGeneration, GptOssForCausalLM are registered; Qwen4MoeForConditionalGeneration is not"},
+  "vllm-0.34-registry": {"url": "https://github.com/vllm-project/vllm/blob/v0.34.0/vllm/model_executor/models/registry.py", "read": "2026-12-05", "says": "Qwen4MoeForConditionalGeneration is not registered"},
+  "vllm-main-registry": {"url": "https://github.com/vllm-project/vllm/blob/main/vllm/model_executor/models/registry.py", "read": "2026-12-05", "says": "Qwen4MoeForConditionalGeneration is registered"},
+  "vllm-main-parsers": {"url": "https://github.com/vllm-project/vllm/blob/main/vllm/tool_parsers/__init__.py", "read": "2026-12-05", "says": "tool parser qwen4 is registered (reasoning parser qwen4 in vllm/reasoning/__init__.py)"},
+  "vllm-qwen4-commit": {"url": "https://github.com/vllm-project/vllm/pull/71659", "read": "2026-12-05", "says": "[Model] Add Qwen4 MoE, merged to main 2026-12-04 (commit 937ab3837)"},
+  "vllm-nightly": {"url": "https://wheels.vllm.ai/nightly/vllm/", "read": "2026-12-05", "says": "vllm-0.35.0rc1.dev300+gab246542c, built from a commit of main that registers Qwen4MoeForConditionalGeneration and the qwen4 parsers"},
+  "vllm-install-doc": {"url": "https://github.com/vllm-project/vllm/blob/main/docs/getting_started/installation/gpu.cuda.inc.md", "read": "2026-12-05", "says": "uv pip install -U vllm --torch-backend=auto --extra-index-url https://wheels.vllm.ai/nightly"},
+  "vllm-0.33-sampling": {"url": "https://github.com/vllm-project/vllm/blob/v0.33.0/vllm/entrypoints/openai/chat_completion/protocol.py", "read": "2026-12-05", "says": "to_sampling_params: priority user -> server default (generation_config.json) -> OpenAI default; a request reasoning_effort becomes a chat-template argument and sets enable_thinking"},
+  "vllm-0.33-harmony": {"url": "https://github.com/vllm-project/vllm/blob/v0.33.0/vllm/renderers/online_renderer.py", "read": "2026-12-05", "says": "model_type gpt_oss is rendered with Harmony from the request's reasoning_effort; reasoning_effort none is refused; chat-template arguments are not used"},
+  "qwen38-card": {"url": "https://huggingface.co/Qwen/Qwen3.8-27B", "read": "2026-12-05"},
+  "qwen38-genconfig": {"url": "https://huggingface.co/Qwen/Qwen3.8-27B/blob/main/generation_config.json", "read": "2026-12-05", "says": "temperature 1.0, top_k 20, top_p 0.95"},
+  "qwen38-template": {"url": "https://huggingface.co/Qwen/Qwen3.8-27B/blob/main/chat_template.jinja", "read": "2026-12-05", "says": "enable_thinking false turns thinking off; reasoning_effort xhigh (default), medium, low; any other value raises"},
+  "qwen38-recipe": {"url": "https://recipes.vllm.ai/Qwen/Qwen3.8-27B?hardware=h200", "read": "2026-12-05", "says": "vLLM >= 0.17.0; --tool-call-parser qwen3_coder --reasoning-parser qwen3 --mm-encoder-tp-mode data; variant fp8 = Qwen/Qwen3.8-27B-FP8"},
+  "qwen4-card": {"url": "https://huggingface.co/Qwen/Qwen4-35B-A3B", "read": "2026-12-05"},
+  "qwen4-tokenizer": {"url": "https://huggingface.co/Qwen/Qwen4-35B-A3B/blob/main/README-tokenizer.md", "read": "2026-12-05", "says": "the tokenizer needs tiktoken and trust_remote_code=True"},
+  "qwen4-template": {"url": "https://huggingface.co/Qwen/Qwen4-35B-A3B/blob/main/tokenizer-compat/chat_template.jinja", "read": "2026-12-05", "says": "reasoning_effort in xhigh, high, low, off (default high); enable_thinking false with a reasoning_effort other than off raises"},
+  "qwen4-genconfig": {"url": "https://huggingface.co/Qwen/Qwen4-35B-A3B/blob/main/generation_config.json", "read": "2026-12-05", "says": "temperature 1.0, top_k 20, top_p 0.95"},
+  "qwen4-recipe": {"url": "https://recipes.vllm.ai/Qwen/Qwen4-35B-A3B?hardware=h200&variant=bf16", "read": "2026-12-05", "says": "install: Docker image vllm/vllm-openai:qwen4 only; --trust-remote-code --tensor-parallel-size 1 --kv-cache-dtype nvfp4 --attention-config.indexer_kv_dtype fp8 --tool-call-parser qwen4 --reasoning-parser qwen4; MTP drafts 3 tokens; weights on the card 72.7 GB (BF16) or 39.7 GB (FP8) plus 41 / 20.5 GB of host memory for the n-gram table; default variant Qwen/Qwen4-35B-A3B-FP8"},
+  "gemma31-card": {"url": "https://huggingface.co/google/gemma-4-31B-it", "read": "2026-12-05"},
+  "gemma31-template": {"url": "https://huggingface.co/google/gemma-4-31B-it/blob/main/chat_template.jinja", "read": "2026-12-05", "says": "enable_thinking defaults to false; true writes the thinking token into the system turn; published 2026-07-09 with tool-calling fixes"},
+  "gemma31-recipe": {"url": "https://recipes.vllm.ai/google/gemma-4-31B-it?hardware=h200", "read": "2026-12-05", "says": "vLLM >= 0.19.1; --tool-call-parser gemma4 --reasoning-parser gemma4 --chat-template examples/tool_chat_template_gemma4.jinja; thinking through chat-template argument enable_thinking; text-only: --limit-mm-per-prompt with image 0 and audio 0; variant fp8 is a third-party repository"},
+  "gemma12-card": {"url": "https://huggingface.co/google/gemma-4-12B-it", "read": "2026-12-05"},
+  "gemma12-recipe": {"url": "https://recipes.vllm.ai/google/gemma-4-12B-it?hardware=h200", "read": "2026-12-05", "says": "vLLM >= 0.23.0; same parsers as the 31B; the recipe pins the context to 131072 although the card states 256K; variant fp8 is a third-party repository"},
+  "muse-card": {"url": "https://huggingface.co/meta-models/Muse-Glimmer-30B", "read": "2026-12-05"},
+  "muse-template": {"url": "https://huggingface.co/meta-models/Muse-Glimmer-30B/blob/main/chat_template.jinja", "read": "2026-12-05", "says": "the system block states 'Reasoning strength: <reasoning_strength>.' (default high); tool-call arguments must be a mapping"},
+  "muse-recipe": {"url": "https://recipes.vllm.ai/meta-models/Muse-Glimmer-30B?hardware=h200", "read": "2026-12-05", "says": "vLLM >= 0.28.0; --generation-config auto --tool-call-parser muse_glimmer --reasoning-parser muse_glimmer, to be used together; 131072 context; variant fp8_block is a third-party repository"},
+  "gptoss-card": {"url": "https://huggingface.co/openai/gpt-oss-120b", "read": "2026-12-05"},
+  "gptoss-recipe": {"url": "https://recipes.vllm.ai/openai/gpt-oss-120b?hardware=h200", "read": "2026-12-05", "says": "vLLM >= 0.10.1; --tool-call-parser openai --reasoning-parser openai_gptoss --enable-auto-tool-choice; tensor parallel 1 on this card; function calling supports tool_choice auto only"},
+  "gptoss-config": {"url": "https://huggingface.co/openai/gpt-oss-120b/blob/main/config.json", "read": "2026-12-05", "says": "max_position_embeddings 131072; quant_method mxfp4"},
+  "qwen35-9b-card": {"url": "https://huggingface.co/Qwen/Qwen3.5-9B", "read": "2026-12-05"},
+  "qwen35-9b-template": {"url": "https://huggingface.co/Qwen/Qwen3.5-9B/blob/main/chat_template.jinja", "read": "2026-12-05", "says": "enable_thinking false turns thinking off; the template has no reasoning_effort"},
+  "qwen35-9b-recipe": {"url": "https://recipes.vllm.ai/Qwen/Qwen3.5-9B?hardware=h200", "read": "2026-12-05", "says": "vLLM >= 0.17.0; --tool-call-parser qwen3_coder --reasoning-parser qwen3; tensor parallel 1; variant fp8 is a third-party repository"},
+  "qwen35-122b-card": {"url": "https://huggingface.co/Qwen/Qwen3.5-122B-A10B", "read": "2026-12-05"},
+  "qwen35-122b-recipe": {"url": "https://recipes.vllm.ai/Qwen/Qwen3.5-122B-A10B?hardware=h200", "read": "2026-12-05", "says": "vLLM >= 0.17.0; same parsers; tensor parallel 8 on 8 cards; variant fp8 = Qwen/Qwen3.5-122B-A10B-FP8"},
+  "hf-metadata": {"url": "https://huggingface.co/api/models/<hf_id>", "read": "2026-12-04", "says": "safetensors parameter counts and architectures of every model of this file"},
+  "stored-runs": {"url": "docs/experiments/results-27b.md", "read": "2026-12-05", "says": "the calibrations of the reference model on 8-card nodes used two servers of tensor parallel 4"}
+ },
+ "server_envs": {
+  "pinned": {
+   "venv": "vvenv",
+   "pip": ["vllm==0.33.0"],
+   "pip_args": [],
+   "note": "The environment of every stored run. Used by every profile whose architecture and parsers are in vLLM 0.33.0."
+  },
+  "nightly": {
+   "venv": "vvenv_nightly",
+   "pip": ["vllm", "tiktoken"],
+   "pip_args": ["--torch-backend=auto", "--extra-index-url", "https://wheels.vllm.ai/nightly"],
+   "note": "The newest build of vLLM main, in its own folder so that the pinned environment is not touched. Not a fixed version: the report of a run states the version that was installed."
+  }
+ },
+ "profiles": {
+  "qwen3.8-27b": {
+   "hf_id": "Qwen/Qwen3.8-27B",
+   "served_name": "policy",
+   "architecture": "Qwen3_5ForConditionalGeneration",
+   "server_env": "pinned",
+   "server_min_version": "0.17.0",
+   "tool_call_parser": "qwen3_coder",
+   "reasoning_parser": "qwen3",
+   "trust_remote_code": false,
+   "max_model_len": 262144,
+   "context_native": 262144,
+   "thinking": {
+    "levels": {
+     "off": {"chat_template_kwargs": {"enable_thinking": false}},
+     "low": {"chat_template_kwargs": {"reasoning_effort": "low"}},
+     "medium": {"chat_template_kwargs": {"reasoning_effort": "medium"}},
+     "xhigh": {"chat_template_kwargs": {"reasoning_effort": "xhigh"}}
+    },
+    "default": "medium",
+    "smoke": ["off", "low"]
+   },
+   "serve": {
+    "common_args": ["--mm-encoder-tp-mode", "data"],
+    "variants": [
+     {"name": "full", "args": ["--language-model-only", "--speculative-config", "{\"method\":\"mtp\",\"num_speculative_tokens\":3}"]},
+     {"name": "nomtp", "args": ["--language-model-only"]},
+     {"name": "plain", "args": []}
+    ]
+   },
+   "weights": {
+    "default": "bf16",
+    "bf16": {"hf_id": "Qwen/Qwen3.8-27B", "gb": 55.6, "servers": 2, "tensor_parallel": 4, "gpus": ["0,1,2,3", "4,5,6,7"]},
+    "fp8": {"hf_id": "Qwen/Qwen3.8-27B-FP8", "gb": "unverified", "servers": 2, "tensor_parallel": 4, "gpus": ["0,1,2,3", "4,5,6,7"]}
+   },
+   "sampling": {
+    "thinking": {"temperature": 1.0, "top_p": 0.95, "top_k": 20},
+    "non_thinking": {"temperature": 1.0, "top_p": 0.95, "top_k": 20}
+   },
+   "sampling_card": {
+    "thinking": {"temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0.0, "presence_penalty": 0.0, "repetition_penalty": 1.0},
+    "non_thinking": {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0.0, "presence_penalty": 1.5, "repetition_penalty": 1.0}
+   },
+   "sources": {
+    "server_env": ["stored-runs", "vllm-0.33-registry"],
+    "server_min_version": ["qwen38-recipe"],
+    "tool_call_parser": ["qwen38-recipe", "vllm-0.33-tool-parsers"],
+    "reasoning_parser": ["qwen38-recipe", "vllm-0.33-reasoning-parsers"],
+    "trust_remote_code": ["qwen38-recipe"],
+    "max_model_len": ["qwen38-card"],
+    "thinking": ["qwen38-template", "qwen38-card"],
+    "serve": ["qwen38-recipe", "stored-runs"],
+    "weights": ["hf-metadata", "stored-runs", "qwen38-recipe"],
+    "sampling": ["qwen38-genconfig", "vllm-0.33-sampling"],
+    "sampling_card": ["qwen38-card"]
+   },
+   "unverified": ["weights.fp8: the 8-bit repository exists; its size and its layout were not run"],
+   "note": "Reference profile. The sampler that is sent is what the servers of the stored runs applied from generation_config.json for requests that sent temperature 1.0 only: it equals the card's thinking set, also for the runs with thinking off, where the card recommends another set (sampling_card.non_thinking). It is kept so that stored and new records share one sampler."
+  },
+  "qwen4-35b-a3b": {
+   "hf_id": "Qwen/Qwen4-35B-A3B",
+   "served_name": "qwen4-35b-a3b",
+   "architecture": "Qwen4MoeForConditionalGeneration",
+   "server_env": "nightly",
+   "server_min_version": "unverified",
+   "tool_call_parser": "qwen4",
+   "reasoning_parser": "qwen4",
+   "trust_remote_code": true,
+   "max_model_len": 262144,
+   "context_native": 1048576,
+   "thinking": {
+    "levels": {
+     "off": {"chat_template_kwargs": {"enable_thinking": false}},
+     "low": {"chat_template_kwargs": {"reasoning_effort": "low"}},
+     "high": {"chat_template_kwargs": {"reasoning_effort": "high"}},
+     "xhigh": {"chat_template_kwargs": {"reasoning_effort": "xhigh"}}
+    },
+    "default": "high",
+    "smoke": ["off", "low"]
+   },
+   "serve": {
+    "common_args": ["--trust-remote-code", "--disable-flashinfer-autotune", "--kv-cache-dtype", "nvfp4", "--attention-config.indexer_kv_dtype", "fp8"],
+    "variants": [
+     {"name": "full", "args": ["--language-model-only", "--speculative-config", "{\"method\":\"mtp\",\"num_speculative_tokens\":3,\"index_share_for_mtp_iteration\":true}"]},
+     {"name": "nomtp", "args": ["--language-model-only"]},
+     {"name": "plain", "args": []}
+    ]
+   },
+   "weights": {
+    "default": "bf16",
+    "bf16": {"hf_id": "Qwen/Qwen4-35B-A3B", "gb": 113.7, "servers": 2, "tensor_parallel": 1, "gpus": ["0", "1"]},
+    "fp8": {"hf_id": "Qwen/Qwen4-35B-A3B-FP8", "gb": 60.2, "servers": 2, "tensor_parallel": 1, "gpus": ["0", "1"]}
+   },
+   "sampling": {
+    "thinking": {"temperature": 1.0, "top_p": 0.95, "top_k": 20},
+    "non_thinking": {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "presence_penalty": 1.5}
+   },
+   "sources": {
+    "server_env": ["vllm-pypi", "vllm-0.34-registry", "vllm-main-registry", "vllm-qwen4-commit", "vllm-nightly", "vllm-install-doc", "qwen4-recipe"],
+    "tool_call_parser": ["qwen4-recipe", "vllm-main-parsers"],
+    "reasoning_parser": ["qwen4-recipe", "vllm-main-parsers"],
+    "trust_remote_code": ["qwen4-card", "qwen4-tokenizer", "qwen4-recipe"],
+    "max_model_len": ["qwen4-card"],
+    "thinking": ["qwen4-card", "qwen4-template"],
+    "serve": ["qwen4-recipe"],
+    "weights": ["hf-metadata", "qwen4-recipe"],
+    "sampling": ["qwen4-card", "qwen4-genconfig"]
+   },
+   "unverified": [
+    "server_min_version: no released vLLM serves the architecture (0.34.0 of 2026-11-16 is the latest); main does since 2026-12-04, and the recipe names a Docker image, not a version",
+    "server_env: that the nightly wheel installs with uv on the node image and serves this model",
+    "thinking: the card documents the levels for chat-template arguments; that the server default (--default-chat-template-kwargs) reaches the model's own tokenizer code is not stated. The recipe's request-level value for 'off' is reasoning_effort none",
+    "weights: tensor parallel 1 is the recipe's; two servers are this file's choice (41 GB of host memory each in 16-bit); more servers and tensor parallel above 1 were not found in a source",
+    "serve.variants: speculative decoding and --language-model-only are the recipe's switches; the fallback order is this file's"
+   ],
+   "note": "Tool calling of the open weights: the card does not state it; the serving recipe it links does, with the qwen4 parsers on both front ends. The context is requested at the calibration's 262144, not at the native 1048576. The card's min_p 0, repetition_penalty 1 and (thinking) presence_penalty 0 are the server's neutral values and are not sent."
+  },
+  "gemma-4-31b-it": {
+   "hf_id": "google/gemma-4-31B-it",
+   "served_name": "gemma-4-31b-it",
+   "architecture": "Gemma4ForConditionalGeneration",
+   "server_env": "pinned",
+   "server_min_version": "0.19.1",
+   "tool_call_parser": "gemma4",
+   "reasoning_parser": "gemma4",
+   "trust_remote_code": false,
+   "max_model_len": 262144,
+   "context_native": 262144,
+   "thinking": {
+    "levels": {
+     "off": {"chat_template_kwargs": {"enable_thinking": false}},
+     "on": {"chat_template_kwargs": {"enable_thinking": true}}
+    },
+    "default": "off",
+    "smoke": ["off", "on"]
+   },
+   "serve": {
+    "common_args": ["--limit-mm-per-prompt", "{\"image\":0,\"audio\":0}"],
+    "variants": [{"name": "plain", "args": []}]
+   },
+   "weights": {
+    "default": "bf16",
+    "bf16": {"hf_id": "google/gemma-4-31B-it", "gb": 62.5, "servers": 8, "tensor_parallel": 1, "gpus": ["0", "1", "2", "3", "4", "5", "6", "7"]}
+   },
+   "sampling": {
+    "thinking": {"temperature": 1.0, "top_p": 0.95, "top_k": 64},
+    "non_thinking": {"temperature": 1.0, "top_p": 0.95, "top_k": 64}
+   },
+   "sources": {
+    "server_env": ["vllm-0.33-registry"],
+    "server_min_version": ["gemma31-recipe"],
+    "tool_call_parser": ["gemma31-recipe", "vllm-0.33-tool-parsers"],
+    "reasoning_parser": ["gemma31-recipe", "vllm-0.33-reasoning-parsers"],
+    "trust_remote_code": ["gemma31-recipe"],
+    "max_model_len": ["gemma31-card"],
+    "thinking": ["gemma31-template", "gemma31-recipe", "gemma31-card"],
+    "serve": ["gemma31-recipe"],
+    "weights": ["hf-metadata", "gemma31-recipe"],
+    "sampling": ["gemma31-card"]
+   },
+   "unverified": [
+    "serve: the recipe passes --chat-template examples/tool_chat_template_gemma4.jinja, a file of the vLLM repository that the wheel does not ship; this profile serves the model's own template of 2026-07-09, which differs from that file in a few lines. Whether tool calls round-trip with it is for the smoke",
+    "serve: --limit-mm-per-prompt with image 0 and audio 0 is the recipe's advice for text-only use; that the server accepts the audio entry for this model, which has no audio input, was not run",
+    "weights: eight servers of tensor parallel 1 follow the recipe's tensor parallel 1 for this card; not run. No 8-bit variant of the publisher was found (the recipe lists a third-party one)"
+   ],
+   "note": "The card recommends one sampler for both modes. Thinking is off by default in the model's template."
+  },
+  "gemma-4-12b-it": {
+   "hf_id": "google/gemma-4-12B-it",
+   "served_name": "gemma-4-12b-it",
+   "architecture": "Gemma4UnifiedForConditionalGeneration",
+   "server_env": "pinned",
+   "server_min_version": "0.23.0",
+   "tool_call_parser": "gemma4",
+   "reasoning_parser": "gemma4",
+   "trust_remote_code": false,
+   "max_model_len": 131072,
+   "context_native": 262144,
+   "thinking": {
+    "levels": {
+     "off": {"chat_template_kwargs": {"enable_thinking": false}},
+     "on": {"chat_template_kwargs": {"enable_thinking": true}}
+    },
+    "default": "off",
+    "smoke": ["off", "on"]
+   },
+   "serve": {
+    "common_args": ["--limit-mm-per-prompt", "{\"image\":0,\"audio\":0}"],
+    "variants": [{"name": "plain", "args": []}]
+   },
+   "weights": {
+    "default": "bf16",
+    "bf16": {"hf_id": "google/gemma-4-12B-it", "gb": 23.9, "servers": 8, "tensor_parallel": 1, "gpus": ["0", "1", "2", "3", "4", "5", "6", "7"]}
+   },
+   "sampling": {
+    "thinking": {"temperature": 1.0, "top_p": 0.95, "top_k": 64},
+    "non_thinking": {"temperature": 1.0, "top_p": 0.95, "top_k": 64}
+   },
+   "sources": {
+    "server_env": ["vllm-0.33-registry"],
+    "server_min_version": ["gemma12-recipe"],
+    "tool_call_parser": ["gemma12-recipe", "vllm-0.33-tool-parsers"],
+    "reasoning_parser": ["gemma12-recipe", "vllm-0.33-reasoning-parsers"],
+    "trust_remote_code": ["gemma12-recipe"],
+    "max_model_len": ["gemma12-recipe", "gemma12-card"],
+    "thinking": ["gemma31-template", "gemma12-recipe", "gemma12-card"],
+    "serve": ["gemma12-recipe"],
+    "weights": ["hf-metadata", "gemma12-recipe"],
+    "sampling": ["gemma12-card"]
+   },
+   "unverified": [
+    "serve: as for gemma-4-31b-it, the model's own chat template is served instead of the recipe's file",
+    "max_model_len: the recipe pins 131072 and says to raise it only where the server accepts it; the card states 256K",
+    "weights: eight servers of tensor parallel 1; not run. No 8-bit variant of the publisher was found (the recipe lists a third-party one)"
+   ],
+   "note": "An encoder-free architecture of its own (gemma4_unified); the recipe names a Docker image tag for it besides the version floor."
+  },
+  "muse-glimmer-30b": {
+   "hf_id": "meta-models/Muse-Glimmer-30B",
+   "served_name": "muse-glimmer-30b",
+   "architecture": "MuseGlimmerForConditionalGeneration",
+   "server_env": "pinned",
+   "server_min_version": "0.28.0",
+   "tool_call_parser": "muse_glimmer",
+   "reasoning_parser": "muse_glimmer",
+   "trust_remote_code": false,
+   "max_model_len": 131072,
+   "context_native": 131072,
+   "thinking": {
+    "levels": {
+     "low": {"chat_template_kwargs": {"reasoning_strength": "low"}},
+     "medium": {"chat_template_kwargs": {"reasoning_strength": "medium"}},
+     "high": {"chat_template_kwargs": {"reasoning_strength": "high"}},
+     "xhigh": {"chat_template_kwargs": {"reasoning_strength": "xhigh"}}
+    },
+    "default": "high",
+    "smoke": ["low", "high"]
+   },
+   "serve": {
+    "common_args": ["--generation-config", "auto"],
+    "variants": [{"name": "plain", "args": []}]
+   },
+   "weights": {
+    "default": "bf16",
+    "bf16": {"hf_id": "meta-models/Muse-Glimmer-30B", "gb": 59.6, "servers": 8, "tensor_parallel": 1, "gpus": ["0", "1", "2", "3", "4", "5", "6", "7"]}
+   },
+   "sampling": {
+    "thinking": {"temperature": 1.0, "top_p": 0.95, "top_k": 64},
+    "non_thinking": "unverified"
+   },
+   "sources": {
+    "server_env": ["vllm-0.33-registry"],
+    "server_min_version": ["muse-recipe"],
+    "tool_call_parser": ["muse-recipe", "vllm-0.33-tool-parsers"],
+    "reasoning_parser": ["muse-recipe", "vllm-0.33-reasoning-parsers"],
+    "trust_remote_code": ["muse-recipe"],
+    "max_model_len": ["muse-card", "muse-recipe"],
+    "thinking": ["muse-card", "muse-template"],
+    "serve": ["muse-recipe"],
+    "weights": ["hf-metadata", "muse-recipe"],
+    "sampling": ["muse-card"]
+   },
+   "unverified": [
+    "thinking: no way to turn reasoning off is documented; the lowest level is low. The card sets the level by a line of the system prompt, the template writes that line from its argument reasoning_strength: that the server default reaches it was not run",
+    "sampling.non_thinking: there is no non-thinking mode",
+    "weights: eight servers of tensor parallel 1; not run. No 8-bit variant of the publisher was found (the recipe lists a third-party one)"
+   ],
+   "note": "The model writes tool calls and reasoning as channel messages; the two parsers must be used together. Its template refuses a tool call whose arguments are not a mapping."
+  },
+  "gpt-oss-120b": {
+   "hf_id": "openai/gpt-oss-120b",
+   "served_name": "gpt-oss-120b",
+   "architecture": "GptOssForCausalLM",
+   "server_env": "pinned",
+   "server_min_version": "0.10.1",
+   "tool_call_parser": "openai",
+   "reasoning_parser": "openai_gptoss",
+   "trust_remote_code": false,
+   "max_model_len": 131072,
+   "context_native": 131072,
+   "thinking": {
+    "levels": {
+     "low": {"request": {"reasoning_effort": "low"}},
+     "medium": {"request": {"reasoning_effort": "medium"}},
+     "high": {"request": {"reasoning_effort": "high"}}
+    },
+    "default": "medium",
+    "smoke": ["low", "medium"]
+   },
+   "serve": {
+    "common_args": [],
+    "variants": [{"name": "plain", "args": []}]
+   },
+   "download_exclude": ["original/*", "metal/*"],
+   "weights": {
+    "default": "mxfp4",
+    "mxfp4": {"hf_id": "openai/gpt-oss-120b", "gb": "unverified", "servers": 8, "tensor_parallel": 1, "gpus": ["0", "1", "2", "3", "4", "5", "6", "7"]}
+   },
+   "sampling": {
+    "thinking": "unverified",
+    "non_thinking": "unverified"
+   },
+   "sources": {
+    "server_env": ["vllm-0.33-registry"],
+    "server_min_version": ["gptoss-recipe"],
+    "tool_call_parser": ["gptoss-recipe", "vllm-0.33-tool-parsers"],
+    "reasoning_parser": ["gptoss-recipe", "vllm-0.33-reasoning-parsers"],
+    "trust_remote_code": ["gptoss-recipe"],
+    "max_model_len": ["gptoss-config"],
+    "thinking": ["gptoss-card", "vllm-0.33-harmony"],
+    "serve": ["gptoss-recipe"],
+    "weights": ["hf-metadata", "gptoss-config", "gptoss-recipe", "gptoss-card"]
+   },
+   "unverified": [
+    "sampling: neither the card nor generation_config.json states a sampler; only temperature 1.0 is sent and the server's neutral values apply (top-p 1, no top-k)",
+    "thinking: reasoning cannot be turned off (the server refuses reasoning_effort none); the level is a field of every request, not a server default",
+    "weights: the published weights are 4-bit (MXFP4) experts; there is no 16-bit variant and no separate 8-bit one. The size of the served files without original/ and metal/ was not measured; the card says they fit one 80 GB card. Eight servers of tensor parallel 1; not run"
+   ],
+   "note": "Text only. The recipe states that function calling supports tool_choice auto only, which is what the harness sends."
+  },
+  "qwen3.5-9b": {
+   "hf_id": "Qwen/Qwen3.5-9B",
+   "served_name": "qwen3.5-9b",
+   "architecture": "Qwen3_5ForConditionalGeneration",
+   "server_env": "pinned",
+   "server_min_version": "0.17.0",
+   "tool_call_parser": "qwen3_coder",
+   "reasoning_parser": "qwen3",
+   "trust_remote_code": false,
+   "max_model_len": 262144,
+   "context_native": 262144,
+   "thinking": {
+    "levels": {
+     "off": {"chat_template_kwargs": {"enable_thinking": false}},
+     "on": {"chat_template_kwargs": {"enable_thinking": true}}
+    },
+    "default": "on",
+    "smoke": ["off", "on"]
+   },
+   "serve": {
+    "common_args": [],
+    "variants": [
+     {"name": "textonly", "args": ["--language-model-only"]},
+     {"name": "plain", "args": []}
+    ]
+   },
+   "weights": {
+    "default": "bf16",
+    "bf16": {"hf_id": "Qwen/Qwen3.5-9B", "gb": 19.3, "servers": 8, "tensor_parallel": 1, "gpus": ["0", "1", "2", "3", "4", "5", "6", "7"]}
+   },
+   "sampling": {
+    "thinking": {"temperature": 1.0, "top_p": 0.95, "top_k": 20, "presence_penalty": 1.5},
+    "non_thinking": {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "presence_penalty": 1.5}
+   },
+   "sources": {
+    "server_env": ["vllm-0.33-registry"],
+    "server_min_version": ["qwen35-9b-recipe"],
+    "tool_call_parser": ["qwen35-9b-card", "qwen35-9b-recipe", "vllm-0.33-tool-parsers"],
+    "reasoning_parser": ["qwen35-9b-card", "qwen35-9b-recipe", "vllm-0.33-reasoning-parsers"],
+    "trust_remote_code": ["qwen35-9b-card"],
+    "max_model_len": ["qwen35-9b-card"],
+    "thinking": ["qwen35-9b-template", "qwen35-9b-card"],
+    "serve": ["qwen35-9b-card", "qwen35-9b-recipe"],
+    "weights": ["hf-metadata", "qwen35-9b-recipe"],
+    "sampling": ["qwen35-9b-card"]
+   },
+   "unverified": [
+    "trust_remote_code: the card's commands do not pass it, the recipe's do; it is left off",
+    "weights: eight servers of tensor parallel 1 (the card's and the recipe's tensor parallel); not run. No 8-bit variant of the publisher was found (the recipe lists a third-party one)"
+   ],
+   "note": "The sampler is the card's set for general tasks in each mode. The repository has no generation_config.json, so without an explicit sampler the server's neutral values would apply. The same architecture as the reference model."
+  },
+  "qwen3.5-122b-a10b": {
+   "hf_id": "Qwen/Qwen3.5-122B-A10B",
+   "served_name": "qwen3.5-122b-a10b",
+   "architecture": "Qwen3_5MoeForConditionalGeneration",
+   "server_env": "pinned",
+   "server_min_version": "0.17.0",
+   "tool_call_parser": "qwen3_coder",
+   "reasoning_parser": "qwen3",
+   "trust_remote_code": false,
+   "max_model_len": 262144,
+   "context_native": 262144,
+   "thinking": {
+    "levels": {
+     "off": {"chat_template_kwargs": {"enable_thinking": false}},
+     "on": {"chat_template_kwargs": {"enable_thinking": true}}
+    },
+    "default": "on",
+    "smoke": ["off", "on"]
+   },
+   "serve": {
+    "common_args": [],
+    "variants": [
+     {"name": "textonly", "args": ["--language-model-only"]},
+     {"name": "plain", "args": []}
+    ]
+   },
+   "weights": {
+    "default": "bf16",
+    "bf16": {"hf_id": "Qwen/Qwen3.5-122B-A10B", "gb": 250.2, "servers": 2, "tensor_parallel": 4, "gpus": ["0,1,2,3", "4,5,6,7"]},
+    "fp8": {"hf_id": "Qwen/Qwen3.5-122B-A10B-FP8", "gb": "unverified", "servers": 2, "tensor_parallel": 4, "gpus": ["0,1,2,3", "4,5,6,7"]}
+   },
+   "sampling": {
+    "thinking": {"temperature": 1.0, "top_p": 0.95, "top_k": 20, "presence_penalty": 1.5},
+    "non_thinking": {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "presence_penalty": 1.5}
+   },
+   "sources": {
+    "server_env": ["vllm-0.33-registry"],
+    "server_min_version": ["qwen35-122b-recipe"],
+    "tool_call_parser": ["qwen35-122b-card", "qwen35-122b-recipe", "vllm-0.33-tool-parsers"],
+    "reasoning_parser": ["qwen35-122b-card", "qwen35-122b-recipe", "vllm-0.33-reasoning-parsers"],
+    "trust_remote_code": ["qwen35-122b-card"],
+    "max_model_len": ["qwen35-122b-card"],
+    "thinking": ["qwen35-9b-template", "qwen35-122b-card"],
+    "serve": ["qwen35-122b-card", "qwen35-122b-recipe"],
+    "weights": ["hf-metadata", "qwen35-122b-recipe"],
+    "sampling": ["qwen35-122b-card"]
+   },
+   "unverified": [
+    "trust_remote_code: the card's commands do not pass it, the recipe's do; it is left off",
+    "weights: the card and the recipe serve the 16-bit weights with tensor parallel 8 on 8 cards. Two servers of tensor parallel 4 put 62.5 GB of weights on each 141 GB card by arithmetic; not run. The 8-bit repository exists; its size was not read"
+   ],
+   "note": "The sampler is the card's set for general tasks in each mode; the model's generation_config.json holds another one (temperature 0.6), which an explicit sampler overrides."
+  }
+ }
+}

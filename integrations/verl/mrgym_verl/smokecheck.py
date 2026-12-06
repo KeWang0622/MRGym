@@ -29,6 +29,22 @@ from . import stoprules
 OOM = re.compile(r"CUDA out of memory|OutOfMemoryError|CUDA error: out of memory|Cannot allocate memory|No available memory for the cache blocks")
 
 
+def template_verdict(different_by_behaviour: dict, allowed=(), known=None) -> dict:
+    """What the CPU gate concludes from the trajectories whose token stream is not the chat template's rendering of the
+    same conversation, counted by scripted behaviour. ``allowed``: behaviours for which a difference is accepted by the
+    job (``DRYRUN_ALLOW_TEMPLATE_DIFF``): a template that rewrites earlier assistant turns once a later user message
+    exists cannot be matched by one token stream, and the job states for which behaviour it accepts that. The result
+    holds ``ok``, the counts that are accepted and the ones that are not. With ``known`` (the behaviours the gate
+    plays) an allowed name that is none of them is an error, so that a misspelt switch does not pass silently."""
+    allowed = tuple(x for x in allowed if x)
+    unknown = [x for x in allowed if known is not None and x not in known]
+    if unknown:
+        raise ValueError(f"not a behaviour of the gate: {', '.join(unknown)} (played: {', '.join(known)})")
+    accepted = {k: int(v) for k, v in different_by_behaviour.items() if k in allowed and v}
+    refused = {k: int(v) for k, v in different_by_behaviour.items() if k not in allowed and v}
+    return dict(ok=not refused, accepted=accepted, refused=refused, allowed=list(allowed))
+
+
 def check(log_text: str, rows: list[dict], expect_step: int | None = None, phase: str = "train", cut_max: float = 0.20) -> tuple[bool, str, dict]:
     eps = [r for r in rows if r.get("phase") == phase] or rows
     steps = sorted({int(x) for x in re.findall(r"step:(\d+) - ", log_text)})

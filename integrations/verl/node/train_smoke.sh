@@ -19,6 +19,11 @@
 #   MAX_TOKENS_PER_TURN, LORA_RANK, CHAT_KWARGS, TOOL_FORMAT, ...) is passed through when set
 #   TOKENS_PER_GPU  derived as in train.sh (mrgym_verl/budget.py). The smoke goes on when the estimate says the episode does
 #                   not fit the card: measuring that is what it is for (its failure line then reads "OOM on the first backward")
+#   DRYRUN_ALLOW_TEMPLATE_DIFF   behaviours of the CPU gate (comma separated, e.g. text_only) for which a token stream that
+#                   differs from the chat template's rendering is accepted. Empty: any difference stops the job. A template
+#                   that drops the empty reasoning block of earlier assistant turns once a later user message exists (a
+#                   reply without a tool call is answered by one) cannot be matched by one stream; set it only after
+#                   counting how often the untrained model sends such a reply on the training cells      (empty)
 #   WORK_ROOT       a folder on a local disk of the node (required; a network or FUSE mount is refused)
 #   NGPUS 8, SYNC_EVERY 45, HOLD_S 600, VERL_REF (pinned commit)
 #   MRGYM_STUB=1    local simulation: no verl, no weights, no GPU; integrations/verl/launch.sh runs the stand-in trainer

@@ -49,7 +49,9 @@ def _served_with(effort: str = "off") -> str:
     m = re.search(r"if \[ \"\$EFFORT\" = off \]; then TEMPLATE_KW='([^']+)'", text)
     if effort != "off" or not m:
         raise ValueError("node/serve.sh no longer sets the template switch for `off` the way this block reads it")
-    for flag in ("--enable-auto-tool-choice", "--tool-call-parser qwen3_coder", "--reasoning-parser qwen3", '--default-chat-template-kwargs "$TEMPLATE_KW"'):
+    # The parsers are options with a default (a model profile may name others); the block states the defaults.
+    for flag in ("--enable-auto-tool-choice", '--tool-call-parser "$TOOL_PARSER"', "TOOL_PARSER=${SERVE_TOOL_PARSER:-qwen3_coder}",
+                 '--reasoning-parser "$REASONING_PARSER"', "REASONING_PARSER=${SERVE_REASONING_PARSER-qwen3}", '--default-chat-template-kwargs "$TEMPLATE_KW"'):
         if flag not in text:
             raise ValueError(f"node/serve.sh no longer passes {flag}")
     return m.group(1)

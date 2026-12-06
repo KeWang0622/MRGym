@@ -33,11 +33,12 @@ import time
 
 import mrgym
 from mrgym import interface as I
+from mrgym import keys as mkeys
 from mrgym import record as mrecord
 from mrgym.agents import chat as mchat
 from mrgym.agents import runner
 
-from . import SIGNALS
+from . import SIGNALS, commit
 
 LOOP_NAME = "mrgym_verl.episode.Episode"
 ABORT_REASONS = ("length", "stopped")
@@ -228,7 +229,7 @@ class Episode:
         the transcript checks read a training episode like any other. Adds ``training``: the signal mode and value,
         the per-step ``info["step"]`` rows and whatever the trainer passes (step, group uid, session, phase)."""
         os.makedirs(directory, exist_ok=True)
-        _note_run(directory, command or os.environ.get("MRGYM_COMMAND") or "integrations/verl (mrgym_verl)", model)
+        _note_run(directory, command or os.environ.get("MRGYM_COMMAND") or "integrations/verl (mrgym_verl)", model, self.split)
         result = self.result()
         settings = dict(self.settings, temperature=(sampler or {}).get("temperature"))
         rec = dict(schema=runner.RECORD_SCHEMA, agent=agent, agent_kind=runner.agent_kind(model), model=model,
@@ -273,13 +274,16 @@ class _Turns:
         self.turns, self.params, self.dropped = turns, params, []
 
 
-def _note_run(directory: str, command: str, model: str) -> None:
-    """``run_config.json`` of the run folder an episode folder belongs to, written once (records name their command)."""
+def _note_run(directory: str, command: str, model: str, split: str | None = None) -> None:
+    """``run_config.json`` of the run folder an episode folder belongs to, written once (records name their command).
+    The records of a secret split also name the secret that made their worlds (``key_id`` of ``mrgym_verl.commit``)."""
     out = mrecord._run_folder(directory)
     if not out or os.path.exists(os.path.join(out, "run_config.json")):
         return
     entry = dict(utc=runner.now_utc(), command=command, package_version=mrgym.__version__, engine=mrgym.ENGINE_ID, models=[model],
                  adapter_sha256=adapter_sha256(), loop=LOOP_NAME)
+    if split is not None and not mkeys.is_public(split):
+        entry["key_id"] = commit.key_id()
     tmp = os.path.join(out, f"run_config.json.{os.getpid()}.{time.time_ns()}.tmp")
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(dict(schema=runner.RUN_SCHEMA, created_utc=entry["utc"], invocations=[entry]), f, indent=1)

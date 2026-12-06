@@ -375,8 +375,10 @@ def test_the_front_page_says_what_it_is_before_it_shows_training_and_the_trainin
     lo, hi = (round(100 * x) for x in learn.ENTRY_BAND)
     assert f"{lo}-{hi} %" in _block(recipe, "RECIPE_PITFALLS")                              # the band of mrgym.learn, not a typed one
     # the recipe and what a trainer gets, on one page. 220 lines until 2026-11-29; the page now also prints the system message, the model
-    # settings, how to reproduce a calibration row, the GPU smoke and the rehearsal without a GPU (tests/test_training_page.py): 304
-    assert len(recipe.rstrip("\n").split("\n")) <= 310
+    # settings, how to reproduce a calibration row, the GPU smoke and the rehearsal without a GPU (tests/test_training_page.py): 304;
+    # 310 until 2026-12-05; with the paragraph on model profiles and the serve smoke (tests/test_model_profiles.py): 320;
+    # with the five lines on the calibration of a trained adapter (tests/test_verl_lora.py), 2026-12-06: 325
+    assert len(recipe.rstrip("\n").split("\n")) <= 325
     assert "(docs/training.md)" in readme[order[6]:order[7]]                                # the front page lists the page under Docs
 
 

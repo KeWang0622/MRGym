@@ -41,6 +41,11 @@ interrupted() {  # a signal (preemption): no marker, so the requeued job continu
   kill_trainer TERM; mark "interrupted - what was uploaded stays; the next start continues"; final_sync 2>/dev/null; upload_logs; stop_bg; exit 143
 }
 
+crashed() {  # the trainer died for a reason that is not the recipe's (a lost GPU, a collective that timed out): what was
+  # uploaded stays and no marker is written, so the same run id can be started again and continues; exit code 75
+  kill_trainer TERM; mark "CRASHED $1 - no marker: start the job again to continue"; final_sync 2>/dev/null; upload_logs; stop_bg; exit 75
+}
+
 start_run() {
   exec > >(tee -a "$W/out/main.log") 2>&1
   log "start host=$(hostname) run=$RUN_ID stub=$STUB out=$SR work=$W"
@@ -97,6 +102,28 @@ token_budget() {  # sets TOKENS_PER_GPU from the episode length and the memory t
   mark "token budget: TOKENS_PER_GPU=$n"
 }
 
+# ---------------------------------------------------------------- model profile (node/models.json)
+load_profile() {  # MODEL_PROFILE=<name>: the model's settings as variables; one that the job set itself keeps its value. Without it: nothing
+  [ -n "${MODEL_PROFILE:-}" ] || return 0
+  local out
+  out=$("$BOOT_PY" "$ADAPTER/mrgym_verl/profiles.py" shell "$MODEL_PROFILE" --reasoning "${REASONING:-}" --weights "${MODEL_WEIGHTS:-}" 2>&1) \
+    || { echo "[boot] FATAL: MODEL_PROFILE=$MODEL_PROFILE: $out"; exit 2; }
+  eval "$out"
+  PORTS=(${SERVE_PORTS:-8000 8001}); export QWEN_GPUS=$SERVE_GPUS
+  echo "[boot] model profile $MODEL_PROFILE: $MODEL_HF as $MODEL_NAME, weights $PROFILE_WEIGHTS, thinking $REASONING, ${#PORTS[@]} server(s) x tensor parallel $VLLM_TP, sampler temperature $CAL_TEMPERATURE ${CAL_PARAMS:-}"
+}
+profile_level() {  # profile_level <level>: the variables that depend on the thinking level (REASONING, the server's template arguments, the sampler)
+  local out
+  out=$("$BOOT_PY" "$ADAPTER/mrgym_verl/profiles.py" level "$MODEL_PROFILE" "$1" --weights "${MODEL_WEIGHTS:-}" 2>&1) || fail "model profile: $out"
+  eval "$out"
+}
+serve_print() {  # the command lines serve.sh would run on a node for the current settings, one per variant and server
+  local lora=()
+  [ -n "${SERVED_ADAPTER:-}" ] && lora=("QWEN_LORA_MODULES=$SERVED_ADAPTER=WORK/${SERVED_ADAPTER_DIR#"$W/"}" "QWEN_LORA_RANK=$SERVED_ADAPTER_RANK")
+  QWEN_W=$W QWEN_TP=${VLLM_TP:-4} QWEN_MAXLEN=${VLLM_MAXLEN:-262144} QWEN_PORTS="${SERVE_PORTS:-8000 8001}" SERVE_VENV="WORK/${SERVE_VENV_NAME:-vvenv}" SERVE_PRINT=1 \
+    env ${lora[@]+"${lora[@]}"} bash "$ADAPTER/node/serve.sh" "${REASONING:-medium}" "WORK/models/$(basename "$PROFILE_HF")" "$1"
+}
+
 # ---------------------------------------------------------------- python environments
 setup_uv() {
   mkdir -p "$W/bin"
@@ -127,12 +154,22 @@ env_venv() {   # the environment package (numpy + scipy) in its own venv; PYBIN 
   mark "environment ok"
 }
 
-vllm_venv() {
-  [ "$STUB" = 1 ] && { log "stub: no vLLM environment"; return 0; }
-  [ -x "$W/vvenv/bin/vllm" ] || { uv venv -q -p 3.12 "$W/vvenv" && uv pip install -q --python "$W/vvenv/bin/python" "vllm==${VLLM_VERSION:-0.33.0}" "huggingface_hub[cli]" hf_transfer; }
-  "$W/vvenv/bin/python" -c "import sysconfig, os, sys; h = os.path.join(sysconfig.get_paths()['include'], 'Python.h'); print('server python', sys.version.split()[0], 'Python.h', os.path.exists(h)); sys.exit(0 if os.path.exists(h) else 1)" || fail "server python has no Python.h"
-  "$W/vvenv/bin/python" -c "import vllm, transformers, torch; print('vllm', vllm.__version__, 'transformers', transformers.__version__, 'torch', torch.__version__)" || fail "vllm environment"
-  HF=$W/vvenv/bin/hf
+vllm_venv() {   # the server environment: $W/vvenv with the pinned vLLM, or the folder and the packages of the model profile
+  local vv=$W/${SERVE_VENV_NAME:-vvenv} pkgs=("vllm==${VLLM_VERSION:-0.33.0}") more=() line
+  if [ -n "${SERVE_PIP:-}" ]; then pkgs=(); while IFS= read -r line; do [ -n "$line" ] && pkgs+=("$line"); done <<< "$SERVE_PIP"; fi
+  while IFS= read -r line; do [ -n "$line" ] && more+=("$line"); done <<< "${SERVE_PIP_ARGS:-}"
+  if [ "$STUB" = 1 ]; then
+    log "stub: no vLLM environment"
+    [ -n "${MODEL_PROFILE:-}" ] && log "on a node: uv venv -q -p 3.12 WORK/${SERVE_VENV_NAME:-vvenv} && uv pip install -q --python WORK/${SERVE_VENV_NAME:-vvenv}/bin/python ${pkgs[*]} huggingface_hub[cli] hf_transfer ${more[*]}"
+    return 0
+  fi
+  # an install that failed leaves the folder: it is used again, so that a second start does not stop at "the folder exists"
+  [ -x "$vv/bin/vllm" ] || { { [ -x "$vv/bin/python" ] || uv venv -q -p 3.12 "$vv"; } && uv pip install -q --python "$vv/bin/python" "${pkgs[@]}" "huggingface_hub[cli]" hf_transfer ${more[@]+"${more[@]}"} > "$W/out/server_install.log" 2>&1; } \
+    || { tail -n 5 "$W/out/server_install.log"; fail "server environment install (${pkgs[*]}): $(grep -v '^ *$' "$W/out/server_install.log" | tail -n 1 | cut -c1-300)"; }
+  "$vv/bin/python" -c "import sysconfig, os, sys; h = os.path.join(sysconfig.get_paths()['include'], 'Python.h'); print('server python', sys.version.split()[0], 'Python.h', os.path.exists(h)); sys.exit(0 if os.path.exists(h) else 1)" || fail "server python has no Python.h"
+  "$vv/bin/python" -c "import vllm, transformers, torch; print('vllm', vllm.__version__, 'transformers', transformers.__version__, 'torch', torch.__version__)" | tee "$W/out/server_version.txt"
+  [ "${PIPESTATUS[0]}" = 0 ] || fail "vllm environment"
+  HF=$vv/bin/hf; export SERVE_VENV=$vv
   mark "server environment ok"
 }
 
@@ -140,8 +177,9 @@ get_model() {   # get_model <hf id> -> MODEL_DIR
   MODEL_DIR=$W/models/$(basename "$1")
   [ "$STUB" = 1 ] && { log "stub: no weights"; return 0; }
   export HF_HUB_ENABLE_HF_TRANSFER=1 HF_HOME=$W/hf_home
-  local tries=0
-  until "$HF" download "$1" --local-dir "$MODEL_DIR" > "$W/out/hf_download.log" 2>&1; do tries=$((tries+1)); [ $tries -ge 6 ] && break; sleep 30; done
+  local tries=0 skip=() line
+  while IFS= read -r line; do [ -n "$line" ] && skip+=(--exclude "$line"); done <<< "${HF_EXCLUDE:-}"      # a profile may leave files out (other formats of the same weights)
+  until "$HF" download "$1" --local-dir "$MODEL_DIR" ${skip[@]+"${skip[@]}"} > "$W/out/hf_download.log" 2>&1; do tries=$((tries+1)); [ $tries -ge 6 ] && break; sleep 30; done
   [ -s "$MODEL_DIR/config.json" ] && [ "$(ls "$MODEL_DIR"/*.safetensors 2>/dev/null | wc -l)" -ge 1 ] || fail "model download ($1)"
   du -sh "$MODEL_DIR"; mark "model done"
 }
@@ -150,10 +188,12 @@ get_model() {   # get_model <hf id> -> MODEL_DIR
 PORTS=(${SERVE_PORTS:-8000 8001})          # ports of the real servers; the stand-ins of the simulation take free ports
 RUN_NONCE=${RUN_NONCE:-$RUN_ID-$$-$(date +%s%N)}
 
-stub_start() {  # stub_start <label> <cells> <seeds>: a stand-in server on a free port; prints the port; pid in $W/out/server_<label>.pid
+stub_start() {  # stub_start <label> <cells> <seeds> [<name>=<model>]: a stand-in server on a free port; prints the port; pid in $W/out/server_<label>.pid
+  # With <name>=<model> it answers the model name <name> only, as its model <model> would be: the name of an adapter (mixstub --serve-as).
+  # With $ADDENDUM_FILE (the task addendum of the job) it knows the instances by the first user message of that job (mixstub --task-addendum)
   local pf=$W/out/server_$1.port t0
   rm -f "$pf"
-  "$PYBIN" -m mrgym_verl.mixstub --port 0 --port-file "$pf" --nonce "$RUN_NONCE" --cells "$2" --seeds "$3" > "$W/out/stub_$1.log" 2>&1 &
+  "$PYBIN" -m mrgym_verl.mixstub --port 0 --port-file "$pf" --nonce "$RUN_NONCE" --cells "$2" --seeds "$3" ${4:+--serve-as "$4"} ${ADDENDUM_FILE:+--task-addendum "$ADDENDUM_FILE"} > "$W/out/stub_$1.log" 2>&1 &
   echo $! > "$W/out/server_$1.pid"
   t0=$(date +%s)
   until [ -s "$pf" ]; do
@@ -164,35 +204,173 @@ stub_start() {  # stub_start <label> <cells> <seeds>: a stand-in server on a fre
   cat "$pf"
 }
 
-check_servers() {  # check_servers <served name>: every port answers, and with this run's server (not one left by, or started for, another run)
+check_servers() {  # check_servers <model name>: every port answers, with this run's server (not one left by, or started for, another run), and
+  # serves <model name>: the served name of the model or, with an adapter, the name of the adapter
   local port body
   for port in "${PORTS[@]}"; do
     if [ "$STUB" = 1 ]; then
       body=$(curl -s -m 5 "http://127.0.0.1:$port/health") || { log "no answer on port $port"; return 1; }
       echo "$body" | grep -q "\"nonce\": \"$RUN_NONCE\"" || { log "port $port is answered by another run's server: $body"; return 1; }
-    else
-      body=$(curl -s -m 30 "http://127.0.0.1:$port/v1/models") || { log "no answer on port $port"; return 1; }
-      echo "$body" | grep -q "\"id\": *\"$1\"" || { log "port $port does not serve $1: $(echo "$body" | head -c 300)"; return 1; }
+      [ -n "${SERVED_ADAPTER:-}" ] || continue        # the stand-in lists its names as a server does only where it serves an adapter's
     fi
+    body=$(curl -s -m 30 "http://127.0.0.1:$port/v1/models") || { log "no answer on port $port"; return 1; }
+    echo "$body" | grep -q "\"id\": *\"$1\"" || { log "port $port does not serve $1: $(echo "$body" | head -c 300)"; return 1; }
   done
 }
 
-serve_start() {  # serve_start <served name> <stub cells> <stub seeds>
-  local port i
+serve_start() {  # serve_start <served name> <stub cells> <stub seeds>. After get_adapter the servers start with LoRA on and the adapter
+  # registered under its name (serve.sh then leaves out every variant with speculative decoding), and the name every port must serve is the adapter's
+  local port i lora=()
+  [ -n "${SERVED_ADAPTER:-}" ] && lora=("QWEN_LORA_MODULES=$SERVED_ADAPTER=$SERVED_ADAPTER_DIR" "QWEN_LORA_RANK=$SERVED_ADAPTER_RANK")
   if [ "$STUB" = 1 ]; then
     PORTS=()
-    for ((i = 0; i < ${STUB_SERVERS:-1}; i++)); do port=$(stub_start "$i" "$2" "$3") || return 1; PORTS+=("$port"); done
+    for ((i = 0; i < ${STUB_SERVERS:-1}; i++)); do port=$(stub_start "$i" "$2" "$3" ${SERVED_ADAPTER:+"$SERVED_ADAPTER=$1"}) || return 1; PORTS+=("$port"); done
+    if [ -n "${MODEL_PROFILE:-}" ]; then   # what a node would run instead, for the reader of a rehearsal
+      serve_print "$PROFILE_SERVED_NAME" > "$W/out/serve_cmdline.txt"; while read -r line; do log "on a node: $line"; done < "$W/out/serve_cmdline.txt"
+    fi
   else
-    QWEN_W=$W QWEN_TP=${VLLM_TP:-4} QWEN_MAXLEN=${VLLM_MAXLEN:-262144} QWEN_PORTS="${PORTS[*]}" bash "$ADAPTER/node/serve.sh" "${REASONING:-medium}" "$MODEL_DIR" "$1" \
+    QWEN_W=$W QWEN_TP=${VLLM_TP:-4} QWEN_MAXLEN=${VLLM_MAXLEN:-262144} QWEN_PORTS="${PORTS[*]}" env ${lora[@]+"${lora[@]}"} \
+      bash "$ADAPTER/node/serve.sh" "${REASONING:-medium}" "$MODEL_DIR" "$1" \
       || { for port in "${PORTS[@]}"; do st put "$W/out/vllm_$port.log" "$SR/logs/vllm_$port.log" >/dev/null 2>&1; done; return 1; }
   fi
-  check_servers "$1" || return 1
-  mark "servers ready (ports ${PORTS[*]})"
+  check_servers "${SERVED_ADAPTER:-$1}" || return 1
+  mark "servers ready (ports ${PORTS[*]})${SERVED_ADAPTER:+, adapter $SERVED_ADAPTER}"
 }
 serve_stop() {
   local f
   for f in "$W"/out/server_*.pid "$W"/run/vllm_*.pid; do [ -f "$f" ] && { kill "$(cat "$f")" 2>/dev/null; rm -f "$f"; }; done
   return 0
+}
+
+# ---------------------------------------------------------------- the watch of the servers during the plan (calibrate.sh)
+WATCH_EVERY=${WATCH_EVERY:-120}; WATCH_TIMEOUT=${WATCH_TIMEOUT:-60}
+DROPPED=()                                 # "<port> (<utc>)" of every server this start dropped
+
+port_of() { echo "${PORTS[$(( $1 % ${#PORTS[@]} ))]}"; }   # port_of <process>: the server a process of the plan plays on, among those in use
+
+plan_goes_on() {  # plan_goes_on <pass>: may pass <pass> of the plan be played? Three passes, one more for every server dropped, and never without a server
+  [ "$1" -le $(( 3 + ${#DROPPED[@]} )) ] && [ "${#PORTS[@]}" -gt 0 ]
+}
+
+server_generates() {  # server_generates <port> <model name>: the server completes one token of a chat request within WATCH_TIMEOUT seconds; if
+  # not, prints why. A server whose engine stands still answers /health and /v1/models and accepts this request too: it never answers it
+  local body
+  body=$(curl -sS -m "$WATCH_TIMEOUT" "http://127.0.0.1:$1/v1/chat/completions" -H 'content-type: application/json' \
+      -d "{\"model\":\"$2\",\"messages\":[{\"role\":\"user\",\"content\":\"Reply with the single word ready.\"}],\"max_tokens\":1}" 2>&1) \
+    && [[ "$body" == *'"choices"'* ]] || { echo "$body" | head -c 300; return 1; }
+}
+
+watch_servers() {  # watch_servers <model name> <pass>: the watch of one pass, started in the background after its processes (PIDS, in the order of
+  # the plan). Every WATCH_EVERY seconds each server in use must generate; one that does not, twice in a row, is dropped
+  local port why fails=()
+  while sleep "$WATCH_EVERY"; do
+    for port in "${PORTS[@]}"; do
+      [ "${fails[$port]:-0}" -lt 2 ] || continue                       # dropped earlier in this pass
+      if why=$(server_generates "$port" "$1"); then fails[$port]=0; continue; fi
+      fails[$port]=$(( ${fails[$port]:-0} + 1 ))
+      log "server watch: port $port completed no token within $WATCH_TIMEOUT s, ${fails[$port]} time(s) in a row: $why"
+      [ "${fails[$port]}" -lt 2 ] || drop_server "$port" "$2"
+    done
+  done
+}
+
+drop_server() {  # drop_server <port> <pass>: a server that does not generate leaves the job. Marked, noted in run_config.json of the records ($CAL)
+  # and written to $W/out/dropped.txt (settle_drops reads it after the pass); the server is killed with its children, so that its GPUs are free;
+  # last, the processes of the pass that play on it are ended. Each is stopped first: it starts no further cell while its children are ended
+  local p f g ended=() utc; utc=$(date -u +%FT%TZ)
+  mark "DROPPED the server on port $1 in pass $2 of the plan: it completed no token in two checks $WATCH_EVERY s apart"
+  "$PYBIN" -m mrgym_verl.dropped --records "$CAL" --port "$1" --utc "$utc" --pass "$2" || log "port $1: the drop was not noted in run_config.json"
+  echo "$1 $utc" >> "$W/out/dropped.txt"
+  f=$W/run/vllm_$1.pid
+  for g in "$W"/out/server_*.pid; do [ "$(cat "${g%.pid}.port" 2>/dev/null)" = "$1" ] && f=$g; done     # the stand-in that took this port
+  [ -f "$f" ] && { kill_tree "$(cat "$f")" KILL; rm -f "$f"; }
+  for p in "${!PIDS[@]}"; do
+    [ "$(port_of "$p")" = "$1" ] && kill -STOP "${PIDS[$p]}" 2>/dev/null || continue                    # another server's, or its share is finished
+    kill_tree "${PIDS[$p]}"; kill -CONT "${PIDS[$p]}" 2>/dev/null; ended+=("$p")
+  done
+  log "port $1: server killed, process(es) ${ended[*]:-none} of the plan ended; their episodes without a completed record are played in the next pass"
+}
+
+settle_drops() {  # after a pass, its watch ended: the servers dropped so far ($W/out/dropped.txt) are out of PORTS and listed in DROPPED
+  local port utc
+  DROPPED=()
+  while read -r port utc; do
+    DROPPED+=("$port ($utc)")
+    PORTS=($(printf '%s\n' ${PORTS[@]+"${PORTS[@]}"} | grep -vx "$port"))
+  done < "$W/out/dropped.txt"
+}
+
+# ---------------------------------------------------------------- a trained adapter beside the base model (mrgym_verl/lora.py)
+lora_tool() { "$BOOT_PY" "$ADAPTER/mrgym_verl/lora.py" "$@"; }
+
+get_adapter() {  # get_adapter <uri> <name>: the adapter of <uri> (a trainer checkpoint global_step_N, or a PEFT adapter folder) on the work
+  # disk as a PEFT folder. Sets SERVED_ADAPTER (the name), SERVED_ADAPTER_DIR, SERVED_ADAPTER_RANK (the server's --max-lora-rank) and
+  # SERVED_ADAPTER_ID ("step N, sha256 ..."); $W/adapter/identity.json holds what it is (URI, step, hash). A checkpoint is converted with the
+  # torch of the server environment, so call it after vllm_venv
+  local d=$W/adapter py=$PYBIN
+  mkdir -p "$d"
+  lora_tool fetch --uri "$1" --out "$d" > "$W/out/adapter_fetch.log" 2>&1 || fail "adapter: $(tail -n 1 "$W/out/adapter_fetch.log" | sed 's/^adapter: //' | cut -c1-400)"
+  log "$(tail -n 1 "$W/out/adapter_fetch.log")"
+  if grep -q '"kind": "checkpoint"' "$d/source.json"; then
+    [ "$STUB" = 1 ] || py=$SERVE_VENV/bin/python          # torch and safetensors come with the server
+    PYTHONPATH="$ADAPTER" "$py" -m mrgym_verl.lora convert --dir "$d" --base "$MODEL_HF" > "$W/out/adapter_convert.log" 2>&1 \
+      || fail "adapter conversion: $(tail -n 1 "$W/out/adapter_convert.log" | sed 's/^adapter: //' | cut -c1-400)"
+    log "$(tail -n 1 "$W/out/adapter_convert.log")"; cp "$d/conversion.json" "$W/out/adapter_conversion.json"
+  fi
+  lora_tool identity --dir "$d" --name "$2" --base "$MODEL_HF" --base-name "${MODEL_NAME:-}" > "$W/out/adapter.txt" 2>&1 \
+    || fail "adapter: $(tail -n 1 "$W/out/adapter.txt" | sed 's/^adapter: //' | cut -c1-400)"
+  cp "$d/identity.json" "$W/out/adapter_identity.json"
+  SERVED_ADAPTER=$2
+  IFS=$'\t' read -r SERVED_ADAPTER_DIR SERVED_ADAPTER_RANK SERVED_ADAPTER_ID < <("$BOOT_PY" -c 'import json, sys
+i = json.load(open(sys.argv[1])); a = i["adapter"]
+print(i["folder"], i["max_lora_rank"], ("" if a["step"] is None else "step %s, " % a["step"]) + "sha256 " + a["sha256"][:12], sep="\t")' "$d/identity.json")
+  [ -f "$SERVED_ADAPTER_DIR/adapter_model.safetensors" ] && [[ "$SERVED_ADAPTER_RANK" =~ ^[0-9]+$ ]] || fail "adapter: identity.json names no folder to serve"
+  mark "adapter ok: $(tail -n 1 "$W/out/adapter.txt" | cut -c1-400)"
+}
+
+adapter_fits() {  # adapter_fits <model folder>: in and out of every layer of the adapter against the base weights, read from the headers of the
+  # weight files (no GPU): an adapter of another model stops the job before a server is started
+  [ "$STUB" = 1 ] && { log "stub: the adapter is not compared with base weights (there are none)"; return 0; }
+  lora_tool fits --dir "$W/adapter" --model-dir "$1" > "$W/out/adapter_fits.txt" 2>&1 || fail "adapter: $(tail -n 1 "$W/out/adapter_fits.txt" | sed 's/^adapter: //' | cut -c1-400)"
+  log "$(tail -n 1 "$W/out/adapter_fits.txt")"
+}
+
+records_setting() {  # records_setting --records <cal folder or URI> ... [--name <adapter name> | --identity <identity.json> --write]: one records
+  # folder holds one model. Refuses the start when the base model would play into the records of an adapter, an adapter into the records of
+  # the base model, into those of another adapter, or into its own on another base model; --write notes the adapter in run_config.json of
+  # the folder (mrgym_verl/lora.py setting)
+  local out=$W/out/records_setting.txt
+  lora_tool setting "$@" > "$out" 2>&1 || refuse_start "records: $(tail -n 1 "$out" | sed 's/^adapter: //' | cut -c1-600)"
+  [ -s "$out" ] && log "$(tail -n 1 "$out")"
+  return 0
+}
+
+addendum_setting() {  # addendum_setting --records <cal folder or URI> ...: one records folder holds one task addendum, or none. Refuses the start
+  # when $ADDENDUM_FILE (the addendum of the job; empty: none) cannot be used, or is not what the model episodes of a folder were played with
+  # (mrgym_verl/addendum.py; the harness has the same rule and names the addendum in run_config.json)
+  local said
+  said=$("$PYBIN" -m mrgym_verl.addendum "$@" ${ADDENDUM_FILE:+--file "$ADDENDUM_FILE"} 2>&1) || refuse_start "$(echo "$said" | tail -n 1 | cut -c1-600)"
+  [ -n "$said" ] && mark "$said"
+  return 0
+}
+
+refuse_start() {  # refuse_start <one line>: the variables of this start do not fit what the records hold. Say so, upload the logs, exit 2.
+  # Nothing was played and no marker is written: the run that owns the records stays as it is and continues when it is started with its own
+  # variables (a FAILED marker would end it)
+  mark "REFUSED $1"; upload_logs
+  log "REFUSED $1 - nothing was played, no marker was written"
+  stop_bg; exit 2
+}
+
+served_requests() {  # the simulation with an adapter: the requests each stand-in got, by the model name they carried. Fails when a request
+  # carried another name than the adapter's (on a node such a request would be answered by the base model)
+  local port
+  for port in "${PORTS[@]}"; do
+    curl -s -m 5 "http://127.0.0.1:$port/health" | "$BOOT_PY" -c 'import json, sys
+got = json.load(sys.stdin).get("requests") or {}
+print("requests by model name:", json.dumps(got, sort_keys=True))
+sys.exit(0 if set(got) <= {sys.argv[1]} else 1)' "$SERVED_ADAPTER" || return 1
+  done
 }
 
 # ---------------------------------------------------------------- mirror of a folder (records, checkpoints)
@@ -237,7 +415,7 @@ cpu_gate() {  # the adapter with verl's own code and the model's tokenizer, no G
   [ "$STUB" = 1 ] && { log "stub: CPU gate skipped (it needs verl; see SIMULATION.md for its own run)"; return 0; }
   ( cd "$R/verl" && export PYTHONPATH="$ADAPTER" && source "$ADAPTER/overrides.sh" && printf '%s\n' "${OVERRIDES[@]}" > "$R/overrides_gate.txt" \
     && cp "$ADAPTER/config/agent_loops.yaml" "$LOOP_CONFIG" \
-    && "$TRAIN_PY" -m mrgym_verl.dryrun --tokenizer "$MODEL_DIR" --overrides "$R/overrides_gate.txt" --cells "$1" --seeds 100-101 \
+    && "$TRAIN_PY" -m mrgym_verl.dryrun --tokenizer "$MODEL_DIR" --overrides "$R/overrides_gate.txt" --cells "$1" --seeds 100-101 ${DRYRUN_ALLOW_TEMPLATE_DIFF:+--allow-template-diff "$DRYRUN_ALLOW_TEMPLATE_DIFF"} \
          --model-type "$("$TRAIN_PY" -c "import json;print(json.load(open('$MODEL_DIR/config.json'))['model_type'])")" --out "$R/dryrun" ) > "$W/out/dryrun.log" 2>&1 \
     || fail "CPU gate of the adapter (see dryrun.log)"
   grep -q "DRYRUN PASS" "$W/out/dryrun.log" || fail "CPU gate did not pass"
@@ -263,6 +441,6 @@ launch_trainer() {  # launch_trainer <log file> [VAR=value ...]: integrations/ve
     exec setsid -w bash -c 'echo $$ > "$0"; exec bash "$1"' "$W/out/trainer.pgid" "$ADAPTER/launch.sh" ) >> "$logf" 2>&1 &
   wait $!; RC=$?
   [ "$STUB" = 1 ] || "$R/verl/.venv/bin/ray" stop --force >/dev/null 2>&1
-  if [ "$STUB" = 1 ] && [ "$RC" = 137 ] && [ -n "${SIM_DIE_AT_STEP:-}" ]; then SIM_DIE_AT=trainer sim_die trainer; fi   # the stand-in was "preempted"
+  if [ "$STUB" = 1 ] && [ "$RC" = 137 ] && [ -n "${SIM_DIE_AT_STEP:-}${SIM_DIE_IN_PART:-}" ]; then SIM_DIE_AT=trainer sim_die trainer; fi   # the stand-in was "preempted"
   return 0
 }

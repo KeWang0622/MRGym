@@ -26,6 +26,8 @@
 #   TOTAL_STEPS, SAVE_FREQ, TEST_FREQ                                           100, 5, 10
 #   VAL_N                episodes per evaluation instance                       2
 #   VAL_FILE             dev | test   (file of DATA_DIR used for evaluation)    dev
+#                        test_rest: the episodes a readout part that was interrupted has left, one row each (VAL_N=1);
+#                        for a readout in blocks (READOUT_ORDER=abba of train.sh) also the instances of one block
 #   VAL_ONLY             1 = evaluate and exit (final readout)                  0
 #   VAL_BEFORE_TRAIN     1 = evaluate before the first step (the base rate)     1
 #   RESUME_MODE          auto | disable                                         auto

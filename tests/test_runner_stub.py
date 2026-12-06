@@ -13,12 +13,17 @@ What is shown
   * a finished run starts nothing when repeated; other settings in the same folder are refused
   * the world seed is in no saved file and no request
   * ``mrgym results --check`` passes on a fresh build and fails after a record is edited
+  * a task addendum (``--task-addendum``) is a paragraph of its own before the Limits block of the named environment
+    and level and of no other; the records and ``run_config.json`` name it; a run folder holds one addendum, or none;
+    a file that cannot be used is refused before anything is played; without the option the first request is the
+    environment's own statement and tools, and no record has a new key
 
 Changed with the statistics package: the table has one row per environment and agent (levels are strata), every
 rate is printed with the clustered interval of ``mrgym.stats``, small runs are pilot rows, and the stored
 conversation of a model episode carries more than the tools and the messages (see ``tests/test_records.py``).
 """
 import glob
+import hashlib
 import json
 import os
 import re
@@ -29,6 +34,7 @@ import pytest
 import mrgym
 from mrgym import calc as calc_mod
 from mrgym import cli, results
+from mrgym import record as mrecord
 from mrgym.agents import chat, runner, stub_server, summarize
 from mrgym.env import derive_seed
 
@@ -328,6 +334,161 @@ def test_dry_run_shows_the_first_request_and_calls_nothing(capsys, tmp_path):
     assert req["tools"] == env.tools("openai") and "calc" in [t["function"]["name"] for t in req["tools"]]
     assert all(t["function"]["name"] != "calc" for t in runner.dry_run([NOWRAP], seeds=[1], calc=False)[0]["request"]["tools"])
     assert other["env_id"] == T1 and derive_seed(T1, 2, "train", 1) not in text
+
+
+# ------------------------------------------------------------------ the task addendum
+HINT = "Hint. Find the extent of the object along both axes before you choose the field of view."
+T2 = "Scanner/T2Decay-v0"
+
+
+def _addendum(folder, texts, label="hint-a") -> str:
+    path = os.path.join(str(folder), label + ".json")
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump({"label": label, "texts": texts}, f)
+    return path
+
+
+def _sha(text) -> str:
+    return hashlib.sha256(text if isinstance(text, bytes) else text.encode()).hexdigest()
+
+
+@pytest.fixture(scope="module")
+def hinted(stub, tmp_path_factory):
+    """A model and a scripted policy on two levels of one environment; the addendum has a text for level 2 only. The
+    model answers in prose: the stub knows an instance by its statement, and this run changes one."""
+    folder = tmp_path_factory.mktemp("hinted")
+    path = _addendum(folder, {NOWRAP: {"2": f"\n{HINT}\n"}})
+    out = os.path.join(str(folder), "run")
+    res = runner.run(out, [NOWRAP], levels=[1, 2], seeds=[0], models=["stub:text_only"], policies=["prior"], base_url=stub, task_addendum=path, **FAST)
+    return out, path, res
+
+
+def _said(out, level) -> str:
+    """The first user message of the model episode of ``level``, as stored."""
+    folder = os.path.join(out, "episodes", "stub_text_only", "Scanner-NoWrap-v1", f"L{level}", "s0", "e0")
+    return runner._read(os.path.join(folder, "messages.json"))["messages"][1]["content"]
+
+
+def test_task_addendum_is_a_paragraph_before_the_limits_of_the_named_level_only(hinted, capsys):
+    out, path, res = hinted
+    assert (res["started"], res["infra_errors"]) == (4, 0)
+    plain = {lv: mrgym.make(NOWRAP, level=lv, seed=0).reset()[0].text for lv in (1, 2)}
+    assert _said(out, 1) == plain[1] and HINT not in plain[1]                        # a level the file does not name: unchanged
+    before, limits = plain[2].split("\n\nLimits. ")
+    assert _said(out, 2) == f"{before}\n\n{HINT}\n\nLimits. {limits}"
+    paragraphs = _said(out, 2).split("\n\n")
+    assert paragraphs[-3].startswith("Passing: ") and paragraphs[-2] == HINT and paragraphs[-1].startswith("Limits. ")
+    assert plain[1].split("\n\n")[-2].startswith("How to do it (this level states the procedure")     # where level 1 has its method
+    item, = runner.dry_run([NOWRAP], levels=[2], seeds=[0], task_addendum=path)                      # the dry run shows it
+    assert item["request"]["messages"][1]["content"] == _said(out, 2)
+    assert cli.main(["run-agent", "--env", NOWRAP, "--levels", "2", "--seeds", "0", "--task-addendum", path, "--dry-run"]) == 0
+    assert json.dumps(item["request"], indent=1) in capsys.readouterr().out
+
+
+def test_task_addendum_stands_before_the_limits_of_every_environment_and_level(tmp_path):
+    cells = [(i, lv) for i in mrgym.list_envs() for lv in mrgym.spec(i).levels]
+    texts = {}
+    for i, lv in cells:
+        texts.setdefault(i, {})[str(lv)] = f"Hint for {i} level {lv}."
+    addendum = runner.load_addendum(_addendum(tmp_path, texts))
+    assert set(addendum["texts"]) == set(cells) and len(cells) > 60
+    for i, lv in cells:
+        env = mrgym.make(i, level=lv, seed=0)
+        plain = env.reset()[0].text
+        before, limits = plain.split("\n\nLimits. ")                                 # one Limits block, the last paragraph
+        assert runner.with_addendum(env, plain, addendum) == f"{before}\n\nHint for {i} level {lv}.\n\nLimits. {limits}", (i, lv)
+        assert "\n\n" not in limits and runner.with_addendum(env, plain, None) is plain
+        env.close()
+
+
+def test_records_of_a_run_with_a_task_addendum_name_it(hinted, replay, variants, stub, tmp_path):
+    out, path, _ = hinted
+    with open(path, "rb") as f:
+        file_sha = _sha(f.read())
+    table = by_agent(out)
+    named = {key[1]: rec["harness"]["task_addendum"] for key, rec in table["stub:text_only"].items()}
+    assert named == {1: dict(label="hint-a", sha256=file_sha, applied=False, text_sha256=None),
+                     2: dict(label="hint-a", sha256=file_sha, applied=True, text_sha256=_sha(HINT))}
+    assert all("task_addendum" not in rec["harness"] for rec in table["prior"].values())            # a scripted policy reads no text
+    assert runner._read(os.path.join(out, "run_config.json"))["invocations"][0]["task_addendum"] == dict(label="hint-a", sha256=file_sha)
+    # the same episodes without the option: the harness block is the same but for the addendum, and the harness id is another
+    plain = str(tmp_path / "plain")
+    runner.run(plain, [NOWRAP], levels=[1, 2], seeds=[0], models=["stub:text_only"], base_url=stub, **FAST)
+    for key, rec in by_agent(plain)["stub:text_only"].items():
+        with_it = table["stub:text_only"][key]
+        assert rec["harness"] == {k: v for k, v in with_it["harness"].items() if k != "task_addendum"} and rec["settings"] == with_it["settings"]
+        assert rec["harness_id"] == mrecord.harness_id(rec["harness"]) != with_it["harness_id"] == mrecord.harness_id(with_it["harness"])
+        assert mrecord.missing(with_it) == mrecord.missing(rec)
+    for folder in (plain, replay[0], variants[0]):                                                  # no new key without the option
+        for name in [os.path.join(folder, "run_config.json")] + glob.glob(os.path.join(folder, "episodes", "*", "*", "*", "*", "*", "*.json")):
+            with open(name, encoding="utf-8") as f:
+                assert "addendum" not in f.read(), name
+
+
+def test_a_run_folder_holds_one_task_addendum_or_none(hinted, stub, tmp_path):
+    out, path, _ = hinted
+    kw = dict(levels=[1, 2], seeds=[0], models=["stub:text_only"], base_url=stub, **FAST)
+    plain = str(tmp_path / "plain")
+    assert runner.run(plain, [NOWRAP], **kw)["started"] == 2
+
+    def files(folder):
+        found = {}
+        for name in glob.glob(os.path.join(folder, "**", "*.json"), recursive=True):
+            with open(name, encoding="utf-8") as f:
+                found[name] = f.read()
+        return found
+
+    before = files(out), files(plain)
+    other = _addendum(tmp_path, {NOWRAP: {"2": HINT + " Then plan."}}, label="hint-b")
+    name = r"the task addendum 'hint-%s' \(sha256 [0-9a-f]{12}\)"
+    for folder, kwargs, said in ((out, dict(kw, task_addendum=other), f"played with {name % 'a'}; this call gives {name % 'b'}"),
+                                 (out, dict(kw, task_addendum=other, seeds=[5]), f"played with {name % 'a'}; this call gives {name % 'b'}"),
+                                 (out, kw, f"played with {name % 'a'}; this call gives no task addendum"),
+                                 (plain, dict(kw, task_addendum=path), f"played with no task addendum; this call gives {name % 'a'}")):
+        with pytest.raises(mrgym.Error, match=re.escape(folder) + " holds model episodes " + said):
+            runner.run(folder, [NOWRAP], **kwargs)
+    assert (files(out), files(plain)) == before                                      # refused before anything was played or noted
+    again = runner.run(out, [NOWRAP], policies=["prior"], task_addendum=path, **kw)  # its own file continues the folder
+    assert (again["started"], again["already_finished"]) == (0, 4)
+    assert runner.run(out, [NOWRAP], levels=[1], seeds=[0], policies=["reference"], quiet=True)["started"] == 1     # no model, no text
+    with pytest.raises(mrgym.Error, match="read by a model"):
+        runner.run(out, [NOWRAP], levels=[1], seeds=[1], policies=["reference"], task_addendum=path, quiet=True)
+
+
+@pytest.mark.parametrize("doc, said", [
+    ({"label": "x", "texts": {"Scanner/NoSuch-v0": {"1": HINT}}}, "Scanner/NoSuch-v0 is not registered"),
+    ({"label": "x", "texts": {NOWRAP: {"7": HINT}}}, "Scanner/NoWrap-v1 has no level '7' (levels [0, 1, 2, 3])"),
+    ({"label": "x", "texts": {NOWRAP: {"2": HINT, "3": " \n"}}}, "the text of Scanner/NoWrap-v1 level 3 is empty"),
+    ({"label": "x", "texts": {NOWRAP: {}}}, "it holds no text"),
+    ({"label": "x", "texts": {NOWRAP: HINT}}, 'expected {"label": "<short name>", "texts": {"<env id>": {"<level>": "<text>"}}}'),
+    ({"texts": {NOWRAP: {"2": HINT}}}, 'expected {"label": "<short name>", "texts"'),
+    ({"label": "a hint", "texts": {NOWRAP: {"2": HINT}}}, "the label is a short name of letters, digits, _ . - (got 'a hint')"),
+    ("not json", 'expected {"label": "<short name>", "texts"'),
+])
+def test_a_task_addendum_that_cannot_be_used_is_refused_before_anything_is_played(doc, said, stub, tmp_path):
+    path = str(tmp_path / "addendum.json")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(doc if isinstance(doc, str) else json.dumps(doc))
+    out = str(tmp_path / "run")
+    for file in (path, str(tmp_path / "absent.json")):
+        with pytest.raises(mrgym.Error, match=re.escape(said if file == path else "No such file")):
+            runner.run(out, [NOWRAP], levels=[2], seeds=[0], models=["stub:text_only"], base_url=stub, task_addendum=file, **FAST)
+    assert not os.path.exists(out)
+    with pytest.raises(SystemExit, match=re.escape(said)):
+        cli.main(["run-agent", "--env", NOWRAP, "--task-addendum", path, "--dry-run"])
+
+
+@pytest.mark.parametrize("env_id", [NOWRAP, T1, T2])
+def test_without_a_task_addendum_the_first_request_is_the_environments_own(env_id):
+    """The request as it was built before there was a task addendum: the session note, the task statement of
+    ``env.reset()`` as it is, the environment's tools."""
+    for lv in mrgym.spec(env_id).levels:
+        item, = runner.dry_run([env_id], levels=[lv], seeds=[3], model="m", max_tokens=4096)
+        env = mrgym.make(env_id, level=lv, seed=3)
+        obs, _ = env.reset(options={"harness": {"max_reply_tokens": 4096}})
+        system, user = item["request"]["messages"]
+        assert user == {"role": "user", "content": obs.text} and system == runner.first_messages(env, obs.text)[0]
+        assert item["request"] == dict(model="m", messages=[system, user], tools=env.tools("openai"))
 
 
 # ------------------------------------------------------------------ the table

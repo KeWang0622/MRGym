@@ -30,8 +30,20 @@ on those rows (``environments`` and ``verdict`` of the output; ``docs/experiment
 
 A cut episode is a scored failure, not a fault of the measurement: the readout is written whatever the share of
 episodes cut by length, and a share at or above ``--cut-max`` (the recipe's ``CUT_MAX``) is a caveat in it.
+
+A log may hold several starts of its part (the job was interrupted during the evaluation). One line per episode is
+used (``mrgym_verl.resume.select``): the lines of a part that was played once as they are; the newest start that alone
+holds every episode when there is one; otherwise, per (instance, episode index), the line that was written first, so
+that a part continued over several starts is read as their union. ``parts`` of the output says which, with the lines
+used per start.
 ``--commitment`` adds what the run committed to before it opened the split (``mrgym_verl.commit``).
 Nothing is selected here: one base log, one trained log, the instances both played.
+
+The order in time. Lines of a readout whose two parts were played interleaved in blocks (``READOUT_ORDER=abba`` of the
+node script; ``mrgym_verl.order``) name their block. The numbers above are computed from the same lines in the same
+way; the output then also has ``order``: the mode, the seeds of the two halves, and per block its part, its episodes
+and its span on the clock of the node (from the time and the duration of every line), with a caveat when the lines do
+not fit the plan. Lines that name no order (``ab``: the base part, then the trained part) add nothing to the output.
 """
 from __future__ import annotations
 
@@ -43,7 +55,7 @@ from scipy import stats as _st
 
 from mrgym.stats import compare, intervals, power
 
-from . import stoprules
+from . import order, resume, stoprules
 
 SCHEMA = "mrgym-verl-readout/2"
 ROLES = ("trained", "untrained level of a trained family", "untrained family")
@@ -106,8 +118,8 @@ def readout(base: list[dict], trained: list[dict], untrained=(), phase: str = "t
             harm: float = 0.05, min_envs: int = 2, train_arms=None, cut_max: float | None = None, kind_of=level_kind) -> dict:
     """``train_arms``: the trained cells ``[(env_id, level)]`` (None: not given; then only the pooled rows are computed).
     ``kind_of(env_id, level)``: claim | practice | unknown (an unknown level counts as a claim level, and is marked)."""
-    base = [r for r in stoprules._newest_attempt(base) if r.get("phase") == phase]
-    trained = [r for r in stoprules._newest_attempt(trained) if r.get("phase") == phase]
+    base, base_part = resume.select(base, phase)                        # one line per episode, whatever the number of starts in the log
+    trained, trained_part = resume.select(trained, phase)
     cells = sorted({(r["env_id"], r["level"]) for r in base + trained})
     envs = sorted({e for e, _ in cells})
     pick = lambda rows, env, level=None: [r for r in rows if r["env_id"] == env and (level is None or r["level"] == level)]   # noqa: E731
@@ -197,10 +209,17 @@ def readout(base: list[dict], trained: list[dict], untrained=(), phase: str = "t
     paired_all, played = len(set(_means(base)) & set(_means(trained))), len(set(_means(base)) | set(_means(trained)))
     if paired_all != played:
         caveats.append(f"{paired_all} of {played} instances were played by both models; the others are in no paired difference")
-    return dict(schema=SCHEMA, phase=phase, rule=dict(gain=gain, lower=lower, harm=harm, min_envs=min_envs),
-                train_arms=None if arms is None else sorted([e, lv] for e, lv in arms),
-                episodes=dict(base=len(base), trained=len(trained)), cut_share=cut, caveats=caveats,
-                cells=out_cells, claim_verdict=claim, environments=out_envs, verdict=pooled, pooled_note=POOLED_NOTE)
+    played_in = order.section(base, trained)                            # None: no line names an order (ab)
+    if played_in and played_in["problems"]:
+        caveats.append(f"the lines do not fit READOUT_ORDER={played_in['mode']}: " + "; ".join(played_in["problems"]))
+    out = dict(schema=SCHEMA, phase=phase, rule=dict(gain=gain, lower=lower, harm=harm, min_envs=min_envs),
+               train_arms=None if arms is None else sorted([e, lv] for e, lv in arms),
+               episodes=dict(base=len(base), trained=len(trained)), cut_share=cut, caveats=caveats,
+               cells=out_cells, claim_verdict=claim, environments=out_envs, verdict=pooled, pooled_note=POOLED_NOTE,
+               parts=dict(base=base_part, trained=trained_part))
+    if played_in:
+        out["order"] = played_in
+    return out
 
 
 def text_table(r: dict) -> str:
@@ -241,10 +260,18 @@ def text_table(r: dict) -> str:
         out += [f"  note: {n}" for n in v["notes"]]
     for c in r.get("caveats", []):
         out.append(f"caveat: {c}")
+    for name, part in (r.get("parts") or {}).items():
+        sentence = resume.describe(name, part)
+        if sentence:
+            out.append(f"starts: {sentence}")
+    out += order.text(r.get("order"))
     c = r.get("commitment")
     if c:
         out.append(f"commitment: {c['root'][:16]}... over {c['instances']} instance(s) of {c['split']} (epoch {c['epoch']}), written {c['utc']} before the split was opened; "
                    f"evaluations started under this run id: {c.get('starts')}")
+        if c.get("block_reads"):                                         # a readout in blocks: from the first start of a block (before its model is loaded) to its end
+            out.append(f"  committed order: {c.get('readout_order')}; blocks, first start to finished: " + "; ".join(
+                f"{n} {b['part']} {b['first_start_utc']} to {b['finished_utc']} ({b['starts']} start(s))" for n, b in c["block_reads"].items()))
     out.append("")
     out.append(f"as computed before 2026-11-29 ({r.get('pooled_note', POOLED_NOTE)})")
     out.append("environment                role       base                                   trained                                paired difference (trained - base)")

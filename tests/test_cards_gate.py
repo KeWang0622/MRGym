@@ -137,7 +137,8 @@ def test_list_prints_kind_claim_levels_and_the_retired_ids(capsys, stored):
     assert rows[NOWRAP] == dict(id=NOWRAP, kind="candidate", levels=[0, 1, 2, 3], claim_levels=[2, 3], practice_levels=[0, 1],
                                 title="The fastest geometry without wrap-around", status=rows[NOWRAP]["status"], task_kind="measurement",
                                 gate={"2": "practice", "3": "admitted"}, gate_stale=None,
-                                reference_access=dict(reference="reads arrays", open_loop="reads arrays", safe_max="tool-only"))
+                                reference_access=dict(reference="reads arrays", open_loop="reads arrays", safe_max="tool-only",
+                                                      tool_reference="tool-only"))
     assert rows["Scanner/Explore-v0"]["gate"] is None and rows["Scanner/Explore-v0"]["claim_levels"] == []
     assert cli.main(["list", "--json", "--retired"]) == 0
     both = json.loads(capsys.readouterr().out)

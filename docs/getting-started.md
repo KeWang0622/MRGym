@@ -77,6 +77,7 @@ other scripted controls: may pass
   no_turn          reward 1   moves the field of view but never turns it
   open_loop        reward 1   a fixed scan list and a fixed estimator: the reference itself (no scan depends on a measurement)
   safe_max         reward 0   one scan, then the safe geometry
+  tool_reference   reward 1   the reference's decision from the profile tool alone: the edge of the object on 14 lines along ea...
 a language model lands between; `mrgym run-agent` plays one
 ```
 <!-- DEMO:END -->
