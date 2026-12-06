@@ -4,7 +4,7 @@
   "Model profiles of the calibration job and of the serve smoke (calibrate.sh, serve_smoke.sh: MODEL_PROFILE=<name>).",
   "Read by integrations/verl/mrgym_verl/profiles.py. A value that no primary source states is the string \"unverified\"",
   "or is listed under the profile's \"unverified\"; every other value names its references under \"sources\".",
-  "Layouts are for one node of 8 cards of 141 GB. Only the layout of the reference profile has been run."
+  "Layouts are for one node of 8 cards of 141 GB. A profile's note says what has run on such a node."
  ],
  "references": {
   "vllm-pypi": {"url": "https://pypi.org/project/vllm/#history", "read": "2026-12-05", "says": "latest release 0.34.0 of 2026-11-16; 0.33.0 of 2026-11-02"},
@@ -171,12 +171,11 @@
    },
    "unverified": [
     "server_min_version: no released vLLM serves the architecture (0.34.0 of 2026-11-16 is the latest); main does since 2026-12-04, and the recipe names a Docker image, not a version",
-    "server_env: that the nightly wheel installs with uv on the node image and serves this model",
     "thinking: the card documents the levels for chat-template arguments; that the server default (--default-chat-template-kwargs) reaches the model's own tokenizer code is not stated. The recipe's request-level value for 'off' is reasoning_effort none",
     "weights: tensor parallel 1 is the recipe's; two servers are this file's choice (41 GB of host memory each in 16-bit); more servers and tensor parallel above 1 were not found in a source",
     "serve.variants: speculative decoding and --language-model-only are the recipe's switches; the fallback order is this file's"
    ],
-   "note": "Tool calling of the open weights: the card does not state it; the serving recipe it links does, with the qwen4 parsers on both front ends. The context is requested at the calibration's 262144, not at the native 1048576. The card's min_p 0, repetition_penalty 1 and (thinking) presence_penalty 0 are the server's neutral values and are not sent."
+   "note": "Tool calling of the open weights: the card does not state it; the serving recipe it links does, with the qwen4 parsers on both front ends. The context is requested at the calibration's 262144, not at the native 1048576. The card's min_p 0, repetition_penalty 1 and (thinking) presence_penalty 0 are the server's neutral values and are not sent. Run on a node: the serve smoke passed on 2026-12-05; on 2026-12-06 the nightly wheel installed with uv on the node image and eight servers of tensor parallel 1 (SERVE_PORTS and SERVE_GPUS set to eight ports and cards instead of this profile's two) played 7,500 episodes."
   },
   "gemma-4-31b-it": {
    "hf_id": "google/gemma-4-31B-it",
@@ -222,11 +221,10 @@
     "sampling": ["gemma31-card"]
    },
    "unverified": [
-    "serve: the recipe passes --chat-template examples/tool_chat_template_gemma4.jinja, a file of the vLLM repository that the wheel does not ship; this profile serves the model's own template of 2026-07-09, which differs from that file in a few lines. Whether tool calls round-trip with it is for the smoke",
-    "serve: --limit-mm-per-prompt with image 0 and audio 0 is the recipe's advice for text-only use; that the server accepts the audio entry for this model, which has no audio input, was not run",
-    "weights: eight servers of tensor parallel 1 follow the recipe's tensor parallel 1 for this card; not run. No 8-bit variant of the publisher was found (the recipe lists a third-party one)"
+    "serve: the recipe passes --chat-template examples/tool_chat_template_gemma4.jinja, a file of the vLLM repository that the wheel does not ship; this profile serves the model's own template of 2026-07-09, which differs from that file in a few lines.; the recipe's file was not run",
+    "weights: no 8-bit variant of the publisher was found (the recipe lists a third-party one)"
    ],
-   "note": "The card recommends one sampler for both modes. Thinking is off by default in the model's template."
+   "note": "The card recommends one sampler for both modes. Thinking is off by default in the model's template. Run on a node on 2026-12-05: eight servers of tensor parallel 1 started with the arguments of this profile, the text-only limits among them, and played 7,500 episodes through tool calls."
   },
   "gemma-4-12b-it": {
    "hf_id": "google/gemma-4-12B-it",
@@ -274,9 +272,9 @@
    "unverified": [
     "serve: as for gemma-4-31b-it, the model's own chat template is served instead of the recipe's file",
     "max_model_len: the recipe pins 131072 and says to raise it only where the server accepts it; the card states 256K",
-    "weights: eight servers of tensor parallel 1; not run. No 8-bit variant of the publisher was found (the recipe lists a third-party one)"
+    "weights: no 8-bit variant of the publisher was found (the recipe lists a third-party one)"
    ],
-   "note": "An encoder-free architecture of its own (gemma4_unified); the recipe names a Docker image tag for it besides the version floor."
+   "note": "An encoder-free architecture of its own (gemma4_unified); the recipe names a Docker image tag for it besides the version floor. Run on a node on 2026-12-06: eight servers of tensor parallel 1 played 7,500 episodes."
   },
   "muse-glimmer-30b": {
    "hf_id": "meta-models/Muse-Glimmer-30B",
@@ -429,9 +427,9 @@
    },
    "unverified": [
     "trust_remote_code: the card's commands do not pass it, the recipe's do; it is left off",
-    "weights: eight servers of tensor parallel 1 (the card's and the recipe's tensor parallel); not run. No 8-bit variant of the publisher was found (the recipe lists a third-party one)"
+    "weights: no 8-bit variant of the publisher was found (the recipe lists a third-party one)"
    ],
-   "note": "The sampler is the card's set for general tasks in each mode. The repository has no generation_config.json, so without an explicit sampler the server's neutral values would apply. The same architecture as the reference model."
+   "note": "The sampler is the card's set for general tasks in each mode. The repository has no generation_config.json, so without an explicit sampler the server's neutral values would apply. The same architecture as the reference model. Run on a node on 2026-12-05 and 2026-12-06: eight servers of tensor parallel 1 (the card's and the recipe's tensor parallel) played 7,500 episodes at each of the two thinking levels."
   },
   "qwen3.5-122b-a10b": {
    "hf_id": "Qwen/Qwen3.5-122B-A10B",
@@ -482,9 +480,9 @@
    },
    "unverified": [
     "trust_remote_code: the card's commands do not pass it, the recipe's do; it is left off",
-    "weights: the card and the recipe serve the 16-bit weights with tensor parallel 8 on 8 cards. Two servers of tensor parallel 4 put 62.5 GB of weights on each 141 GB card by arithmetic; not run. The 8-bit repository exists; its size was not read"
+    "weights: the card and the recipe serve the 16-bit weights with tensor parallel 8 on 8 cards. Two servers of tensor parallel 4 are this file's choice (62.5 GB of weights on each 141 GB card). The 8-bit repository exists; its size was not read"
    ],
-   "note": "The sampler is the card's set for general tasks in each mode; the model's generation_config.json holds another one (temperature 0.6), which an explicit sampler overrides."
+   "note": "The sampler is the card's set for general tasks in each mode; the model's generation_config.json holds another one (temperature 0.6), which an explicit sampler overrides. Run on a node on 2026-12-06: two servers of tensor parallel 4 played 7,500 episodes."
   }
  }
 }

@@ -78,7 +78,8 @@ Scanner
 Evidence
 
 - Training on engine 0.3.0. The one training result was measured on engine 0.2.0 and on one task.
-- Any model run on the thirteen single-skill tasks, on the design task or on the core-served sequences.
+- Model runs beyond the untrained open-weight models of [experiments/baselines.md](experiments/baselines.md): a
+  closed model, a person.
 - Review by MR physicists outside the project.
 
 Distribution

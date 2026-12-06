@@ -45,7 +45,18 @@ def test_the_front_page_is_short_and_uses_plain_words():
     readme = _read("README.md")
     lines = readme.rstrip("\n").split("\n")
     start, end = lines.index("<!-- TASKS:START -->"), lines.index("<!-- TASKS:END -->")
-    assert len(lines) - (end - start + 1) <= 105                              # the task table grows with the tasks; the rest stays short
+    rest = len(lines) - (end - start + 1)                                     # the task table grows with the tasks; the rest stays short
+    if "<!-- BASELINES:START -->" in lines:
+        # The summary of what untrained models pass also grows with its data: one table line per model. It is not
+        # counted in the rest (the block, its two markers and the blank line before it) and has a limit of its own:
+        # the table, a blank line and at most five lines of text. The limit of the rest is not moved.
+        first, last = lines.index("<!-- BASELINES:START -->"), lines.index("<!-- BASELINES:END -->")
+        block = lines[first + 1:last]
+        table = [ln for ln in block if ln.startswith("|")]
+        assert len(table) == 2 + len(_tool("generate").baselines_data()["models"]) and block[:len(table)] == table
+        assert block[len(table)] == "" and 1 <= len(block) - len(table) - 1 <= 5
+        rest -= last - first + 2
+    assert rest <= 105
     code = False
     for n, ln in enumerate(lines, 1):
         code = code != ln.startswith("```")
@@ -128,7 +139,8 @@ def test_every_relative_link_of_the_pages_resolves():
 
 def test_the_docs_list_of_the_front_page_names_every_page_with_a_few_words():
     """The README lists the pages of docs/ (there is no separate index): one line each, a few words, and every page
-    directly under docs/ is on the list."""
+    directly under docs/ is on the list. One page below it is listed too: what untrained models pass, when the
+    generator has written it (``tools/generate.py``: it exists exactly when its data does)."""
     section = _read("README.md").split("## Docs\n", 1)[1].split("\n## ", 1)[0].strip().splitlines()
     assert 8 <= len(section) <= 10
     listed = set()
@@ -136,7 +148,9 @@ def test_the_docs_list_of_the_front_page_names_every_page_with_a_few_words():
         m = re.fullmatch(r"- \[([^\]]+)\]\(([^)]+)\): (.+)", ln)
         assert m and len(m[3].split()) <= 6 and os.path.exists(os.path.normpath(os.path.join(ROOT, m[2]))), ln
         listed.add(m[2])
-    assert {p for p in listed if p.startswith("docs/")} == {"docs/" + n for n in os.listdir(os.path.join(ROOT, "docs")) if n.endswith(".md")}
+    pages = {"docs/" + n for n in os.listdir(os.path.join(ROOT, "docs")) if n.endswith(".md")}
+    baselines = _tool("generate").BASELINES_PAGE
+    assert {p for p in listed if p.startswith("docs/")} == pages | ({baselines} if os.path.exists(os.path.join(ROOT, baselines)) else set())
     assert listed - {p for p in listed if p.startswith("docs/")} == {"src/mrgym/scanner/datasheet.md"}      # the manual is the file the agent is given
 
 
