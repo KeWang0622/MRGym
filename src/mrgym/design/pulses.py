@@ -470,7 +470,8 @@ def minphase(flip_deg, duration_ms, tbw, thickness_mm, transition, tol_in_deg, m
                           signal adds up on the ideal model (``call["design"]["rephase_fraction"]``, to 0.001).
     ``freq_hz``           the pulse is played this far off the transmitter frequency: sample j is multiplied by
                           exp(2 pi i freq t_j), t_j its centre. The slice then lies where spins precess ``freq_hz`` faster.
-    Raises ValueError when no polynomial of this length stays between 0 and 1 (far too short for the mask)."""
+    Raises ValueError when no polynomial of this length stays between 0 and 1 (far too short for the mask), and when
+    ``tbw`` x ``transition`` is above ``bound.MAX_FREE_BAND`` (several times too long for it)."""
     from . import bound
     n = _n_samples(duration_ms, n, raster_ms)
     if not (tbw > 0 and thickness_mm is not None and thickness_mm > 0):

@@ -135,6 +135,31 @@ The RF part is not tight: the built pulse has 1.2 to 1.7 times the energy the ar
 scanner whose RF power limit binds, the shortest known pulse stands that much above the bound
 (`envs/results/Scanner-RFPulse-v1.factors.json` holds the measured ratios).
 
+**How long.** `equiripple_b` refuses a pulse whose free band is wider than `bound.MAX_FREE_BAND` = 6 spacings
+`2π/n`. That width, `n u (z_out − z_in) / 2π`, is tbw × transition of the `minphase` call: the time-bandwidth product
+of the transition. The shortest pulses of the masks of `Scanner/RFPulse-v1` have 1.1 to 1.4 of it. A pulse that is
+longer at the same gradient fits the two bands ever more closely, until the arithmetic no longer resolves the fit.
+From a product of about 3 on, `scipy.signal.remez` raises for a growing share of calls and `best` starts from
+`numpy.linalg.lstsq` instead. The error of that start, in units of the tolerances, was 9e-6 at a product of 5, 3e-7
+at 6, 1e-8 at 7 and 5e-10 at 8 (medians over 28 to 35 calls of up to 2000 samples; up to 400 at 8). From about 4 on
+a growing share of calls is refused because the start shows no `n + 1` alternations ("no profile found"): every one
+of the 218 calls tried above 5.5 and up to 7.1. From about 7.2 on the error of the start is rounding noise, which
+differs in the last bits with the number of BLAS threads and with the build of the linear algebra library; the
+exchange found its alternations in the noise or not, and levelled a polynomial that stayed between 0 and 1 in the
+free band or not. Of twelve calls of 1000 to 2000 samples with products of 7.2 to 16.8, a process with one BLAS
+thread built all twelve and the same package with two threads three; another numpy and scipy built six, and none
+with two threads. Measured at 1, 2 and 4 threads on numpy 2.2.6 with scipy 1.15.3 and on numpy 2.5.5 with scipy
+1.18.1: the six settings agreed on built or refused in all 806 calls tried up to a product of 7.1 (671 of them up
+to 6), and in 61 of 130 above. The limit is formed from the arguments of the call and is the same everywhere
+(`tests/test_minphase_free_band.py`). Below it the bytes of a built waveform are still not the same everywhere.
+Of 1,357 calls with products up to 5.5, built on the two stacks at one and at two threads, 283 gave the same bytes
+on all four. Where the exchange started from `remez` (1,050 calls) the waveforms differed by at most 3e-7 of the
+peak. Where it started from the least-squares fit (307 calls) they differed by up to 3e-4: nine calls above 1e-5,
+all of them pulses of 1,200 to 2,000 samples at a product of 3. A scan that played the pulse with the largest
+difference replayed on the other stack within the replay tolerance, not bit for bit (fingerprint off by 8e-5 of
+its largest block; the tolerance is 1e-4). (The package asks for one BLAS thread when it is imported; that reaches
+numpy only when the package is imported before numpy.)
+
 ## 5. Validation
 
 `python -m mrgym.design.validate` runs the rows below and exits with status 1 if one fails; `--markdown` prints each

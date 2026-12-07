@@ -4,7 +4,7 @@ Three versions travel with every number: the environment id, the scanner engine 
 
 | Version | It changes when | Enforced by |
 |---|---|---|
-| Environment id `-vN` | anything that can change the reward a fixed policy earns: the scoring rule or a tolerance, the pass threshold, the task statement, a tool description or schema, the observation text, the budget, the pricing, the tool-call limit, the levels, the world prior, the engine | `tests/test_id_fingerprint.py`: the fingerprint of the id (`python -m mrgym.compat.fingerprint`) must equal the stored one |
+| Environment id `-vN` | anything that can change the reward a fixed policy earns: the scoring rule or a tolerance, the pass threshold, the task statement, a tool description or schema, what a tool returns for a call, the observation text, the budget, the pricing, the tool-call limit, the levels, the world prior, the engine | `tests/test_id_fingerprint.py`: the fingerprint of the id (`python -m mrgym.compat.fingerprint`) must equal the stored one |
 | Engine id | the same seed and protocol can give other data | `tests/test_engine_version.py` |
 | Package `X.Y.Z` | Z: no reward and no interface change. Y: new ids, new adapters, additive interface; while the package is 0.y also removals, each listed under "Removed" in the changelog. X >= 1: any removal or signature change of the public interface | `tests/test_versioning.py`: the public names of the first snapshot are still exported |
 
@@ -34,7 +34,9 @@ pass-only contract of `envs/family.py`. `mrgym list` prints the retired ids (`mr
 (levels, default level, tool-call limit, reward range and threshold), the engine id, the rule fields of the
 environment card, the code of the task and environment modules (as a syntax tree, so comments and docstrings do not
 count), and per level the reset text, the tool schemas and one scripted episode (calls, observation digest,
-scanner-log head, reward). The stored values are in `src/mrgym/compat/fingerprints.json`.
+scanner-log head, reward). For an id whose task offers the `design` tool it also covers the code of the modules of
+`mrgym.design` that the task imports: what a call builds or refuses is decided there, and the scripted episode makes
+only the reference's calls. The stored values are in `src/mrgym/compat/fingerprints.json`.
 
 A fingerprint that changed under an unchanged id fails the test and names the parts that moved. Then:
 

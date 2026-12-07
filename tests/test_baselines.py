@@ -282,7 +282,7 @@ def test_the_page_lists_every_level_with_its_role_and_computes_its_numbers(gener
     middle = (near[(len(near) - 1) // 2] + near[len(near) // 2]) / 2
     assert len(near) > 2 and (f"is ± {middle:.1f} points (the median over the {len(near)} levels and models of this page with 40 to 60 passes "
                               f"of 100; the widest: ± {near[-1]:.1f})") in page
-    assert f"For {len(SCORED)} of the {len(SCORED)} played ids it is the one that was stored when the data of this page was written.\n" in page
+    assert f"For {len(SCORED)} of the {len(SCORED)} played ids it is the one that is stored in the code that played the rows.\n" in page
     # the numbers follow the file: other objects, another sampler, a fingerprint that has changed since
     other = copy.deepcopy(data)
     other.update(objects_per_level=20, episodes_per_object=5)
@@ -293,7 +293,7 @@ def test_the_page_lists_every_level_with_its_role_and_computes_its_numbers(gener
     assert f"0 of 100 episodes on 20 objects bounds it below {100 * (1 - 0.05 ** (1 / 20)):.1f} % (one-sided, 95 %)" in page and "1 - 0.05^(1/20)" in page
     assert "| Large-9B | off | `org/Large-9B` | `large-9b` | chat template `{\"enable_thinking\":false}` | `temperature 1.0, top_p 0.95, top_k 64` |" in page
     assert "The 3 rows were sampled with 2 different samplers" in page and "tested, and the rows do not share one sampler." in page
-    assert (f"For {len(SCORED) - 1} of the {len(SCORED)} played ids it is the one that was stored when the data of this page was written; it has "
+    assert (f"For {len(SCORED) - 1} of the {len(SCORED)} played ids it is the one that is stored in the code that played the rows; it has "
             "changed for `Scanner/NoWrap-v1`, whose rows are from the earlier state.") in page
 
 

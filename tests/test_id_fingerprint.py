@@ -107,6 +107,24 @@ def test_a_frozen_id_cannot_be_rewritten_and_a_vanished_id_is_reported(monkeypat
     assert any("Scanner/GoneForTheTest-v0" in p and "neither registered nor retired" in p for p in F.check(None, file))
 
 
+def test_the_generators_behind_the_design_tool_are_part_of_the_fingerprint_of_the_ids_that_offer_it():
+    """What a ``design`` call builds or refuses is decided in ``mrgym.design``, outside the task module. An id whose task
+    declares the tool carries the code of those modules as the part ``design_source``; no other id has the part."""
+    import importlib
+    stored, offering = F.load()["ids"], []
+    for env_id in mrgym.list_envs():
+        spec = mrgym.spec(env_id)
+        offers = bool(spec.family and getattr(importlib.import_module(spec.family + ".task"), "DESIGN_TOOLS", None))
+        modules = F.design_modules(spec)
+        assert bool(modules) == offers and ("design_source" in stored[env_id]["parts"]) == offers, env_id
+        if offers:
+            assert {"mrgym.design.tool", "mrgym.design.pulses", "mrgym.design.bound", "mrgym.design.hardware"} <= set(modules), env_id
+            offering.append(env_id)
+    assert offering
+    assert "mrgym.design.bound" in F._imported("mrgym.design.pulses", "mrgym.design")        # imported inside a function
+    assert not F._imported("mrgym.design.units", "mrgym.design")
+
+
 def test_comments_and_docstrings_do_not_move_the_source_digest_and_code_does(tmp_path, monkeypatch):
     pkg = tmp_path / "fp_probe_mod.py"
     monkeypatch.syspath_prepend(str(tmp_path))

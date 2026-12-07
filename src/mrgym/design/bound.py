@@ -51,6 +51,7 @@ CELL_RATIO_MIN = 1.00001     # the narrowest cell of gradients a certificate is 
 DENSITY = 16                 # grid points per extremum spacing pi / n of the exchange
 FLOOR = 1e-4                 # the designed P stays above this part of the stop level, so that its logarithm exists
 MAX_SAMPLES = 2048
+MAX_FREE_BAND = 6.0          # the widest free band ``equiripple_b`` builds for, in units of 2 pi / n: tbw x transition of a ``minphase`` call
 
 
 # ---------------------------------------------------------------------------------------------- the mask
@@ -526,13 +527,25 @@ def equiripple_b(n: int, spec: dict, u: float, share=(1.0, 1.0)):
     centre. When no polynomial of this length fits, the tolerances are widened in steps until one does and the
     pulse for those is returned. ``record["use"]``: the largest deviation of the result from the mask in units of
     the two tolerances asked for (in the slice |flip - flip_deg| / tol_in, outside flip / max_out), on 128 points
-    per extremum spacing; at most 1 exactly when the pulse meets the mask there. Raises ValueError when nothing can be built."""
+    per extremum spacing; at most 1 exactly when the pulse meets the mask there. Raises ValueError when nothing can be built.
+
+    The free band is ``n u (z_out - z_in) / (2 pi)`` spacings 2 pi / n wide, which is tbw x transition of a
+    ``minphase`` call. The shortest pulse of a mask has little more than 1 of it. Above ``MAX_FREE_BAND`` the call is
+    refused before anything is computed. So long a pulse fits the two bands to a part of the tolerances that the
+    arithmetic barely resolves (the least-squares start of ``best``: 3e-7 at 6, 1e-8 at 7), and from about 7.2 on the
+    exchange levelled rounding noise: whether a pulse came out, and which, depended on the number of BLAS threads
+    and on the numpy build (docs/physics/design.md, section 4a, "How long"). The width is formed from the
+    arguments: the same call is refused on every machine."""
     tol_in, max_out, flip = share[0] * float(spec["tol_in_deg"]), share[1] * float(spec["max_out_deg"]), float(spec["flip_deg"])
     widen, fit = 1.0, None
     for _ in range(8):
         m = Mask.of(dict(spec, tol_in_deg=min(widen * tol_in, 0.98 * flip, 0.98 * (180 - flip)), max_out_deg=min(widen * max_out, 0.9 * (flip - min(widen * tol_in, 0.98 * flip)))))
         if u * m.z_out >= math.pi:
             raise ValueError("the gradient is too strong for the raster: the stop band starts beyond half the repeat distance")
+        free = n * u * (m.z_out - m.z_in) / (2 * math.pi)
+        if free > MAX_FREE_BAND * (1 + 1e-9):                    # 1e-9: tbw x transition = MAX_FREE_BAND passes, whatever the rounding of u
+            raise ValueError(f"tbw x transition = {free:.4g} is above {MAX_FREE_BAND:g}: the pulse is several times longer than its mask needs and the "
+                             "generator does not build it (lower tbw; a pulse shortened in the same proportion keeps its gradient)")
         fit = best(n, m.on_circle(u), floor=FLOOR)
         if fit is None:
             raise ValueError("no profile found for this many samples at this gradient: too few samples, or several times more "

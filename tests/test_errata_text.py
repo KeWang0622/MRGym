@@ -125,7 +125,9 @@ def test_the_score_names_the_flag_for_what_it_is():
 
 def test_a_long_minphase_is_not_refused_for_too_few_samples():
     """The exchange of the generator fails when a pulse has several times the samples the mask needs at its gradient;
-    the refusal said "too few samples for a slice profile". (review of 2026-11-29; in the task's range it does not happen.)"""
+    the refusal said "too few samples for a slice profile". (review of 2026-11-29; in the task's range it does not happen.)
+    Above 6 of tbw x transition the generator no longer runs the exchange and the refusal names that product
+    (``tests/test_minphase_free_band.py``): the sentence is held on a pulse below it, the product on the one above."""
     limits = tool.Limits(b1_peak_ut=40.0, g_max_mt_m=32.0, slew_t_m_s=120.0, b1rms_ut=6.0, tr_ms=10.0)
     spec = dict(flip_deg=30.0, thickness_mm=5.0, transition=0.3, tol_in_deg=1.5, max_out_deg=1.2)
 
@@ -135,11 +137,14 @@ def test_a_long_minphase_is_not_refused_for_too_few_samples():
     n_star = bound.duration_bound(dict(spec), 32.0)["samples"]
     assert tool.build(call(n_star), limits)[0].n == n_star and tool.build(call(4 * n_star), limits)[0].n == 4 * n_star
     with pytest.raises(tool.Refusal) as e:
-        tool.build(call(6 * n_star + 18), limits)                        # 336 samples for a mask that needs 53
+        tool.build(call(5 * n_star + 15), limits)                        # 280 samples for a mask that needs 53: tbw x transition 5.72
     said = e.value.message
     assert "too few samples for a slice profile" not in said
     assert said.endswith("too few samples, or several times more than the mask needs there (the generator's exchange fails: shorten the pulse or raise tbw)")
     assert e.value.parameter == "duration_ms"
+    with pytest.raises(tool.Refusal) as e:
+        tool.build(call(6 * n_star + 18), limits)                        # 336 samples: tbw x transition 6.87
+    assert "too few samples" not in e.value.message and "tbw x transition = 6.867 is above 6" in e.value.message and e.value.parameter == "tbw"
     import inspect
     source = inspect.getsource(bound) + inspect.getsource(model)
     assert "no pulse of up to 2048 samples meets" not in source and "not a proof that none exists" in source

@@ -239,7 +239,7 @@ def build(call, limits: Limits | None = None, lookup=None):
         if kind == "slr" and "ripples" in text:
             name = "tbw"
         if kind == "minphase":
-            name = "tbw" if "gradient is too strong" in text else "duration_ms"
+            name = "tbw" if "gradient is too strong" in text or "tbw x transition" in text else "duration_ms"
         raise Refusal(f"{kind} cannot be built from these numbers: {text[:220]}", name) from None
     if len(_BUILT) >= 512:                           # a cache, not a store: emptied when full (clear is atomic under threads)
         _BUILT.clear()

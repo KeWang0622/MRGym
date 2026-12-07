@@ -12,6 +12,9 @@ reward a fixed policy earns therefore needs a new id (``-vN+1``). The fingerprin
     rules             the authored rule fields of the environment card: deliverable, reward, limits, levels
     scoring_source    the code of the modules that define the task and the environment class, as a syntax tree
                       without docstrings (comments, formatting and docstrings do not count; any other edit does)
+    design_source     only for an id whose task or environment module imports ``mrgym.design``: the code of those modules
+                      of ``mrgym.design`` and of the ones they import in turn, hashed the same way (the generators and
+                      the transmit chain behind the ``design`` tool: what a call builds or refuses)
     L<level>.statement   the text the agent reads at reset (fixed seed)
     L<level>.tools       the tool schemas and descriptions (``env.tools("openai")``)
     L<level>.transcript  one scripted episode (the reference policy; the probe policy for an id without controls):
@@ -40,6 +43,7 @@ import ast
 import hashlib
 import importlib
 import importlib.resources
+import importlib.util
 import inspect
 import json
 import os
@@ -159,8 +163,40 @@ def scoring_modules(spec) -> list[str]:
     return names
 
 
+def _imported(name: str, within: str) -> set:
+    """The modules of the package ``within`` that the module ``name`` imports anywhere in its code (also inside a function)."""
+    module = importlib.import_module(name)
+    package = name if hasattr(module, "__path__") else name.rpartition(".")[0]
+    found = set()
+    for node in ast.walk(ast.parse(inspect.getsource(module))):
+        if isinstance(node, ast.Import):
+            found.update(a.name for a in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            base = ".".join(package.split(".")[:len(package.split(".")) - node.level + 1]) if node.level else ""
+            source = ".".join(x for x in (base, node.module) if x)
+            found.add(source)
+            found.update(f"{source}.{a.name}" for a in node.names)          # ``from package import module``
+    def is_module(m):
+        try:
+            return importlib.util.find_spec(m) is not None
+        except ModuleNotFoundError:                                          # ``from module import name``: the parent is no package
+            return False
+    return {m for m in found if (m == within or m.startswith(within + ".")) and is_module(m)}
+
+
+def design_modules(spec) -> list[str]:
+    """The modules of ``mrgym.design`` behind an id: those its scoring modules import, followed within ``mrgym.design``.
+    Empty for an id without design tools."""
+    seen, todo = set(), list(scoring_modules(spec))
+    while todo:
+        for m in _imported(todo.pop(), "mrgym.design") - seen:
+            seen.add(m)
+            todo.append(m)
+    return sorted(seen)
+
+
 def static_parts(env_id: str) -> dict:
-    """The parts that need no episode: registration, engine, rules, scoring_source."""
+    """The parts that need no episode: registration, engine, rules, scoring_source and, for an id with design tools, design_source."""
     import mrgym
     spec = mrgym.spec(env_id)
     module, _, attr = spec.card.partition(":")
@@ -172,6 +208,7 @@ def static_parts(env_id: str) -> dict:
         "engine": _sha(mrgym.ENGINE_ID),
         "rules": _sha({k: card.get(k) for k in RULE_FIELDS}),
         "scoring_source": source_digest(scoring_modules(spec)),
+        **({"design_source": source_digest(design)} if (design := design_modules(spec)) else {}),
     }
 
 

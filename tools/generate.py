@@ -239,7 +239,7 @@ def baselines_data():
                                     "thinking_set_by": {"chat_template_kwargs": {...}}, "sampler": {"temperature": 1.0, ...},
                                     "episodes": 7500, "ended_by_limit": {"truncated": {"episodes": 5, "passed": 0}, ...},
                                     "more_settings": {"SERVE_PORTS": "..."}}},
-         "fingerprints": {"Scanner/NoWrap-v1": "<the stored fingerprint of the id when the file was written>", ...},
+         "fingerprints": {"Scanner/NoWrap-v1": "<the fingerprint of the id that is stored in the code that played the rows>", ...},
          "rows": [{"id": "Scanner/NoWrap-v1", "level": 2, "passed": {"<label>": 7, ...}, "se": {"<label>": 0.026, ...}}, ...]}
 
     A label is a model name with its thinking level. ``se`` is the standard error of the level's pass rate with the
@@ -510,8 +510,8 @@ def baselines_page():
             "- **Why an episode failed.** The page has counts. The conversations of the episodes are not in this repository.",
             "- **Later states of a task.** The rows are not played again when the package changes. The fingerprint of an id covers its task "
             "texts, tool schemas, scoring code and engine ([versioning.md](../versioning.md#the-fingerprint-of-an-id)). For "
-            f"{len(data['fingerprints']) - len(moved)} of the {len(data['fingerprints'])} played ids it is the one that was stored when the data "
-            "of this page was written" + ("." if not moved else f"; it has changed for {', '.join(f'`{i}`' for i in moved)}, whose rows are from "
+            f"{len(data['fingerprints']) - len(moved)} of the {len(data['fingerprints'])} played ids it is the one that is stored in the "
+            "code that played the rows" + ("." if not moved else f"; it has changed for {', '.join(f'`{i}`' for i in moved)}, whose rows are from "
                                           "the earlier state.")]
     return "\n".join(out) + "\n"
 

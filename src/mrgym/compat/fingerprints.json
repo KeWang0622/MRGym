@@ -375,7 +375,7 @@
   },
   "Scanner/RFPulse-v1": {
    "engine": "mrgym-engine-0.3.0",
-   "fingerprint": "78c71db1c5cf0dbdd9be986b515fc19261dff820b14e85e89dbfe897daad495e",
+   "fingerprint": "14062df00020039071633228dfde8feb2dd940c4c424f1dddc727157ddde51c0",
    "frozen": false,
    "package": "0.1.0.dev0",
    "parts": {
@@ -388,6 +388,7 @@
     "L3.statement": "69de2ed2c95ddf88300ebbe5380d9cc023b8e1d4cd9314d097aff713f31afad7",
     "L3.tools": "8fdc056041ae0e1b58ce3b4ef84faa96a7d6619e402971edd31ab6ae8a2d9a5c",
     "L3.transcript": "785d1e542b369b9a3525039b691e45a3d0eadfcc6f72665e36db66d4ebcc7c5d",
+    "design_source": "43304089c54d27d696a3a600e0a262e3405478905db66adecde581118836936c",
     "engine": "a30bb8fa683f09bcfc718b1d4d2869d7368dd5120f1dadb3e85c3919a0d4b21d",
     "registration": "8dd640ee9d381e1ad7e7d0fdb7b3b4debc1be8e31a4d5d2755afe44aeff42c54",
     "rules": "66072ea4b698dbcc50ad765d7295c9a850071d05a0345e77e2468a5bc19f9289",

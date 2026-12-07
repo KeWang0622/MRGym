@@ -569,8 +569,8 @@ def test_the_map_is_outside_every_fingerprint():
         for name in modules:
             assert "physics_map" not in pathlib.Path(__import__(name, fromlist=["x"]).__file__).read_text(encoding="utf-8"), name
     stored = F.load()["ids"]
-    for env_id in mrgym.list_envs():                                    # the parts that need no episode, for every id
-        assert {k: stored[env_id]["parts"][k] for k in ("registration", "engine", "rules", "scoring_source")} == F.static_parts(env_id), env_id
+    for env_id in mrgym.list_envs():                                    # the parts that need no episode (a level's parts are ``L<level>.<name>``), for every id
+        assert {k: v for k, v in stored[env_id]["parts"].items() if "." not in k} == F.static_parts(env_id), env_id
 
 
 @pytest.mark.parametrize("family", ["NoWrap"])
@@ -586,4 +586,4 @@ def test_filing_a_family_elsewhere_moves_no_fingerprint(monkeypatch, family):
     assert after[1] == ("D", "artefacts", 3) != before[1] and after[0] != before[0] and after[2] != before[2]
     assert "| D · artefacts | 3 trade | D7 |" in M.full_page().split("## The tasks and what they build on")[1].split(f"[{name}]")[1].split("\n")[0]
     assert F.check([env_id]) == []                                      # same id, same fingerprint: statement, tools, episode, rules, code
-    assert F.static_parts(env_id) == {k: F.load()["ids"][env_id]["parts"][k] for k in ("registration", "engine", "rules", "scoring_source")}
+    assert F.static_parts(env_id) == {k: v for k, v in F.load()["ids"][env_id]["parts"].items() if "." not in k}
