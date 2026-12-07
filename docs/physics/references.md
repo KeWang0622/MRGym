@@ -146,9 +146,9 @@ record is that of the publisher's page.
 | K. E. Keenan and others. *PLOS ONE* 16:e0252966, 2021. doi:10.1371/journal.pone.0252966 (CC0) | rung M2 | the two sentences quoted in rows M2.1 and M2.2 |
 | D. Hernando and others. *Magn Reson Med* 72:464, 2014. doi:10.1002/mrm.24951 | note of row M8.3 | one number: the slope of the fat-water shift against temperature |
 | H. Lu and others. *Magn Reson Med* 52:679, 2004. doi:10.1002/mrm.20178 | row M5.2 | abstract |
-| IT'IS Foundation, Tissue Properties Database, relaxation times. doi:10.13099/VIP21000-05-0 (licence unclear) | rung M5, with `--fetch` only; nothing is stored | the two spreadsheets; which study gives which value is not in them |
-| Guy's and St Thomas' NHS Foundation Trust, `GSTT-CSC/hazen` on GitHub, `tests/data/acr` (Apache-2.0) | rung M6 | the 154 DICOM files (pixels and the header fields a protocol needs) |
-| Q. Chen and others. *Magn Reson Mater Phys* 38(3):533, 2025. doi:10.1007/s10334-025-01247-1; data doi:10.5281/zenodo.14778552 (CC BY) | rung M7 | the data (23 DICOM images) and the sentence that gives T1 and T2 of the gel |
+| C. Baumgartner and others. *IT'IS Database for thermal and electromagnetic parameters of biological tissues*, Version 5.0, 2025 (IT'IS Foundation; relaxation times). doi:10.13099/VIP21000-05-0 (licence unclear) | rung M5, with `--fetch` only; nothing is stored | the two spreadsheets; which study gives which value is not in them |
+| A. Drysdale and others. *hazen*, version 2.0.0, 2026 (Guy's and St Thomas' NHS Foundation Trust): `GSTT-CSC/hazen` on GitHub, `tests/data/acr` (Apache-2.0) | rung M6 | the 154 DICOM files (pixels and the header fields a protocol needs) |
+| Q. Chen and others. *Magn Reson Mater Phys* 38(3):533-546, 2025. doi:10.1007/s10334-025-01247-1; data doi:10.5281/zenodo.14778552 (CC BY) | rung M7 | the data (23 DICOM images) and the sentence that gives T1 and T2 of the gel |
 | N. Scholand and others. *Magn Reson Med* 90:520, 2023. doi:10.1002/mrm.29664; data doi:10.5281/zenodo.7654462 (CC BY) | rung M9 | the raw data (three files); Table 1 and the phantom paragraph of arXiv:2209.08027; the authors' scripts and reference values (`mrirecon/bloch-moba`) |
 
 ## Not cited in the source

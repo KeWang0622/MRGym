@@ -78,8 +78,10 @@ Citations:
 
 - Stupic KF, Ainslie M, Boss MA, et al. A standard system phantom for magnetic resonance imaging. Magn Reson Med 2021;86:1194-1211. doi:10.1002/mrm.28779
 - Boudreau M, Karakuzu A, Cohen-Adad J, et al. Repeat it without me: crowdsourcing the T1 mapping common ground via the ISMRM reproducibility challenge. Magn Reson Med 2024;92:1115-1127. doi:10.1002/mrm.30111; data: github.com/rrsg2020/analysis
-- hazen: quality assurance of MRI phantom images. Guy's and St Thomas' NHS Foundation Trust, Clinical Scientific Computing. github.com/GSTT-CSC/hazen
-- Chen Q, Wehkamp N, Wan C, et al. Automated, open-source, vendor-independent quality assurance protocol based on the Pulseq framework. Magn Reson Mater Phy 2025;38(3):533. doi:10.1007/s10334-025-01247-1; data: doi:10.5281/zenodo.14778552
+- Drysdale A, Santos L, Jackson L, et al. hazen, version 2.0.0 (released 2026-03-30). Guy's and St Thomas' NHS Foundation Trust, Clinical Scientific Computing. github.com/GSTT-CSC/hazen
+- Chen Q, Wehkamp N, Wan C, et al. Automated, open-source, vendor-independent quality assurance protocol based on the Pulseq framework. Magn Reson Mater Phy 2025;38(3):533-546. doi:10.1007/s10334-025-01247-1; data: doi:10.5281/zenodo.14778552
 - Hernando D, Sharma SD, Aliyari Ghasabeh M, et al. Multisite, multivendor validation of the accuracy and reproducibility of proton-density fat-fraction quantification at 1.5T and 3T using a fat-water phantom. Magn Reson Med 2017;77:1516-1524. doi:10.1002/mrm.26228; data: doi:10.5281/zenodo.48266
 - Scholand N, Wang X, Roeloffs V, Rosenzweig S, Uecker M. Quantitative MRI by nonlinear inversion of the Bloch equations. Magn Reson Med 2023;90:520-538. doi:10.1002/mrm.29664; data: doi:10.5281/zenodo.7654462
-- IT'IS Foundation. Tissue Properties Database, relaxation times. itis.swiss/virtual-population/tissue-properties/database/relaxation-times; doi:10.13099/VIP21000-05-0
+- Baumgartner C, Hasgall PA, Di Gennaro F, Neufeld E, Lloyd B, Gosselin MC, Payne D, Klingenböck A, Kuster N. IT'IS Database for thermal and electromagnetic parameters of biological tissues, Version 5.0, August 21, 2025. doi:10.13099/VIP21000-05-0; relaxation times: itis.swiss/virtual-population/tissue-properties/database/relaxation-times
+
+The table of comparisons also names published values that have no cached extract (their numbers are typed, with the citation, in `tools/measured/run_all.py`). The full record of each of these works is in [references.md](references.md).

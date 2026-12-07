@@ -2,7 +2,7 @@
  "source": "ACR large-phantom DICOM series of the hazen project: tests/data/acr, 14 series (T1 and T2 axial) of 9 scanners, 154 files",
  "url": "https://raw.githubusercontent.com/GSTT-CSC/hazen/dc7141d364070b69136ed9c5ae7d4f6e5a2f4836/tests/data/acr/",
  "licence": "Apache-2.0 (the licence of the repository; no separate statement for the images was found)",
- "citation": "hazen: quality assurance of MRI phantom images. Guy's and St Thomas' NHS Foundation Trust, Clinical Scientific Computing. github.com/GSTT-CSC/hazen",
+ "citation": "Drysdale A, Santos L, Jackson L, et al. hazen, version 2.0.0 (released 2026-03-30). Guy's and St Thomas' NHS Foundation Trust, Clinical Scientific Computing. github.com/GSTT-CSC/hazen",
  "retrieved": "2026-11-26",
  "sha256": "c84193020767a7679d997fa3ceaf43feeac7924e0f1e3710d4888b7310605262",
  "sha256_of": "the list `<series>/<file> <sha256>` of the 154 files, sorted, one per line",

@@ -2,11 +2,11 @@
  "schema": "mrgym-measured/1",
  "engine": "mrgym-engine-0.3.0",
  "command": "python tools/measured/run_all.py --write",
- "tool": "2f1f6e9e6df3daa0",
+ "tool": "9c0acc6c4776ad9f",
  "extracts": {
   "M1_t1_challenge.json": "3c70c0e9133c95abf768dd9c7db15fc356fc6cd9884c375c4cc655912a406df3",
-  "M6_acr.json": "18bb6a5aef0eec9cab5acd40e3076de62331750fd9e1a9d976a4973f2c7b0d0f",
-  "M7_gel.json": "045bacce7efd64ecd0d01199939c0d04e1cbcbe8f0a1822cb9f93c1d4f676334",
+  "M6_acr.json": "d343879040db0571683b638877235357fd4a16b94b5963c600aae137f48b7f82",
+  "M7_gel.json": "19d853f57273d2a3a2bc036344890f06770030f26f525cf10414aafce2f35e63",
   "M8_fat_phantom.json": "e169a0dd4aa2fac02649dde00dc59c931a768b311e8056a96a2d37ff3fd83d54",
   "M9_nist_t2_raw.json": "acda4d7cdc7f8d02f9f8856aee4476c348470818e82f7e005a19d9adecd72669",
   "acr_off_centre_slice7.npz": "f925b751b828f651267a2b46b5bacbc01ebab6bf5d14d86524c544a18699ae25",
@@ -40,7 +40,7 @@
    "source": "ACR large-phantom DICOM series of the hazen project: tests/data/acr, 14 series (T1 and T2 axial) of 9 scanners, 154 files",
    "url": "https://raw.githubusercontent.com/GSTT-CSC/hazen/dc7141d364070b69136ed9c5ae7d4f6e5a2f4836/tests/data/acr/",
    "licence": "Apache-2.0 (the licence of the repository; no separate statement for the images was found)",
-   "citation": "hazen: quality assurance of MRI phantom images. Guy's and St Thomas' NHS Foundation Trust, Clinical Scientific Computing. github.com/GSTT-CSC/hazen",
+   "citation": "Drysdale A, Santos L, Jackson L, et al. hazen, version 2.0.0 (released 2026-03-30). Guy's and St Thomas' NHS Foundation Trust, Clinical Scientific Computing. github.com/GSTT-CSC/hazen",
    "retrieved": "2026-11-26",
    "sha256": "c84193020767a7679d997fa3ceaf43feeac7924e0f1e3710d4888b7310605262",
    "sha256_of": "the list `<series>/<file> <sha256>` of the 154 files, sorted, one per line",
@@ -51,7 +51,7 @@
    "source": "Gel sphere at 3 T, product inversion-recovery TSE at 13 TI and single-echo spin echo at 10 TE: T1_T2_fitting_fBIRN_phantom.7z",
    "url": "https://zenodo.org/api/records/14778552/files/T1_T2_fitting_fBIRN_phantom.7z/content",
    "licence": "CC BY 4.0 (Zenodo record 14778552)",
-   "citation": "Chen Q, Wehkamp N, Wan C, et al. Automated, open-source, vendor-independent quality assurance protocol based on the Pulseq framework. Magn Reson Mater Phy 2025;38(3):533. doi:10.1007/s10334-025-01247-1; data: doi:10.5281/zenodo.14778552",
+   "citation": "Chen Q, Wehkamp N, Wan C, et al. Automated, open-source, vendor-independent quality assurance protocol based on the Pulseq framework. Magn Reson Mater Phy 2025;38(3):533-546. doi:10.1007/s10334-025-01247-1; data: doi:10.5281/zenodo.14778552",
    "retrieved": "2026-11-26",
    "sha256": "dfec5389cac5d33e80d0edc9afeaffa37c8a68915c5a06f5d8fafe15119ea98f",
    "sha256_of": "T1_T2_fitting_fBIRN_phantom.7z",
@@ -88,7 +88,7 @@
    "source": "IT'IS Foundation tissue properties database, relaxation times (the two spreadsheets the page loads)",
    "url": "https://itis.swiss/_resources/vendor/oetiker/spreadbutler/fcgi/sb.fcgi/fetch?file=",
    "licence": "unclear: the pages carry a copyright notice and a citation request; no licence was found on them",
-   "citation": "IT'IS Foundation. Tissue Properties Database, relaxation times. itis.swiss/virtual-population/tissue-properties/database/relaxation-times; doi:10.13099/VIP21000-05-0",
+   "citation": "Baumgartner C, Hasgall PA, Di Gennaro F, Neufeld E, Lloyd B, Gosselin MC, Payne D, Klingenböck A, Kuster N. IT'IS Database for thermal and electromagnetic parameters of biological tissues, Version 5.0, August 21, 2025. doi:10.13099/VIP21000-05-0; relaxation times: itis.swiss/virtual-population/tissue-properties/database/relaxation-times",
    "retrieved": "2026-11-26",
    "sha256": {
     "materialparameterdatabasecurrent20240604.xls": "807205b28413091f754c1dd50e7597d623f4a217ff0b4889e456096be893044a",
@@ -215,7 +215,7 @@
     "The tables are NMR reference measurements at 20 °C. Rows M0.2 to M0.4 and M0.8 are about the older world `nist_t1`: its T1 list is the table since engine 0.3.0 (M0.2; on 0.2.0 sphere 5 was 0.7 ms off), its T2 rule, its water and its outline are as they were. M0.5 is the data of both plates."
    ],
    "engine": "mrgym-engine-0.3.0",
-   "date_utc": "2026-11-28"
+   "date_utc": "2026-12-07"
   },
   {
    "rung": "M1",
@@ -304,7 +304,7 @@
     "The measured bias by phantom version is a reading of the database; that the reference list of the older units causes it is a hypothesis."
    ],
    "engine": "mrgym-engine-0.3.0",
-   "date_utc": "2026-11-28"
+   "date_utc": "2026-12-07"
   },
   {
    "rung": "M2",
@@ -355,7 +355,7 @@
     "Engine: world `nist_t1` with T1 and T2 of Table S1 (3 T), 3D `spgr`, 2, 5, 10, 20, 25, 30 degrees, 280 Hz per pixel, matrix 256; realised TR 9.33 ms, TE 3.04 ms (published 6.6 / 2.44: the console is slower, row M0.6); fitted with the nominal angles as both papers do, no B1 map."
    ],
    "engine": "mrgym-engine-0.3.0",
-   "date_utc": "2026-11-28"
+   "date_utc": "2026-12-07"
   },
   {
    "rung": "M2b",
@@ -390,7 +390,7 @@
     "Engine: the slice integral of `spgr` with `rf_pulse=fast` (time-bandwidth 2, Hann window), ideal and default spoiling, T2 = T1 / 10 and T1 / 2 (the paper does not state T2); the four results span the range shown."
    ],
    "engine": "mrgym-engine-0.3.0",
-   "date_utc": "2026-11-28"
+   "date_utc": "2026-12-07"
   },
   {
    "rung": "M3b",
@@ -482,7 +482,7 @@
     "What was fixed before the comparison: the ratio of the two slices (from the paper's protocol), and the periodic state of the repetition with its gratings (checked against an isochromat ensemble and the design layer, rows J9 and J20 of `mrgym validate`). Nothing was fitted to the measured means."
    ],
    "engine": "mrgym-engine-0.3.0",
-   "date_utc": "2026-11-28"
+   "date_utc": "2026-12-07"
   },
   {
    "rung": "M4 / M8",
@@ -570,7 +570,7 @@
     "Not compared here: the effect of temperature (a phantom at 20 °C fitted with the 37 °C model). The engine has one peak table, that of the body; reproducing the effect takes another table."
    ],
    "engine": "mrgym-engine-0.3.0",
-   "date_utc": "2026-11-28"
+   "date_utc": "2026-12-07"
   },
   {
    "rung": "M5",
@@ -787,7 +787,7 @@
     "The provenance of the series is unknown: scanner state, image filters, coil combination, and whether a set was chosen because it fails a test."
    ],
    "engine": "mrgym-engine-0.3.0",
-   "date_utc": "2026-11-28"
+   "date_utc": "2026-12-07"
   },
   {
    "rung": "M7",
@@ -860,7 +860,7 @@
     "Measured: Siemens Healthineers MAGNETOM Prisma Fit, 3 T; inversion recovery TR 4000 ms, TE 8.8 ms, 13 TI from 50 to 3000 ms; spin echo TR 3500 ms, 10 TE; mean of a central disc of 2067 pixels. Engine: sequence `ir` with the same TR, TI, matrix, slice and bandwidth on a disc with the fitted T1 and T2."
    ],
    "engine": "mrgym-engine-0.3.0",
-   "date_utc": "2026-11-28"
+   "date_utc": "2026-12-07"
   },
   {
    "rung": "M9",
@@ -984,7 +984,7 @@
     "The B1 map inside a sphere with short T1 is misread by the mapping method; the fit of the water round the spheres is used."
    ],
    "engine": "mrgym-engine-0.3.0",
-   "date_utc": "2026-11-28"
+   "date_utc": "2026-12-07"
   }
  ],
  "not_run": [

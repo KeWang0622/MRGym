@@ -88,5 +88,7 @@ def markdown(t: dict) -> str:
             "`citation`, `retrieved` and the `sha256` of the original.", "",
             "| File | Source | Licence | What is stored |", "|---|---|---|---|"]
     out += [f"| {('`' + x['file'] + '`') if x['file'] else 'none'} | {x['source']} (retrieved {x['retrieved']}) | {x['licence']} | {x['stored']} |" for x in t["sources"]]
-    out += ["", "Citations:", ""] + [f"- {x['citation']}" for x in t["sources"]] + [""]
+    out += ["", "Citations:", ""] + [f"- {x['citation']}" for x in t["sources"]]
+    out += ["", "The table of comparisons also names published values that have no cached extract (their numbers are typed, with the citation, in "
+            "`tools/measured/run_all.py`). The full record of each of these works is in [references.md](references.md).", ""]
     return "\n".join(out)

@@ -39,7 +39,7 @@ SOURCES = dict(
         url="https://raw.githubusercontent.com/GSTT-CSC/hazen/dc7141d364070b69136ed9c5ae7d4f6e5a2f4836/tests/data/acr/",
         tree="https://api.github.com/repos/GSTT-CSC/hazen/git/trees/dc7141d364070b69136ed9c5ae7d4f6e5a2f4836?recursive=1",
         licence="Apache-2.0 (the licence of the repository; no separate statement for the images was found)",
-        citation="hazen: quality assurance of MRI phantom images. Guy's and St Thomas' NHS Foundation Trust, Clinical Scientific Computing. github.com/GSTT-CSC/hazen",
+        citation="Drysdale A, Santos L, Jackson L, et al. hazen, version 2.0.0 (released 2026-03-30). Guy's and St Thomas' NHS Foundation Trust, Clinical Scientific Computing. github.com/GSTT-CSC/hazen",
         sha256="c84193020767a7679d997fa3ceaf43feeac7924e0f1e3710d4888b7310605262", sha256_of="the list `<series>/<file> <sha256>` of the 154 files, sorted, one per line",
         stored="derived numbers: the figures the QA functions of this package measure on slices 1, 5 and 7 of every series; and the pixels of ONE slice "
                "(a phantom 21 mm off centre), changed from the original: pixel array only, no header"),
@@ -57,7 +57,7 @@ SOURCES = dict(
         url="https://zenodo.org/api/records/14778552/files/T1_T2_fitting_fBIRN_phantom.7z/content",
         licence="CC BY 4.0 (Zenodo record 14778552)",
         citation="Chen Q, Wehkamp N, Wan C, et al. Automated, open-source, vendor-independent quality assurance protocol based on the Pulseq framework. "
-                 "Magn Reson Mater Phy 2025;38(3):533. doi:10.1007/s10334-025-01247-1; data: doi:10.5281/zenodo.14778552",
+                 "Magn Reson Mater Phy 2025;38(3):533-546. doi:10.1007/s10334-025-01247-1; data: doi:10.5281/zenodo.14778552",
         sha256="dfec5389cac5d33e80d0edc9afeaffa37c8a68915c5a06f5d8fafe15119ea98f", sha256_of="T1_T2_fitting_fBIRN_phantom.7z",
         stored="the 23 mean signals of one region with their spread, and the header fields of the two series"),
     scholand=dict(
@@ -78,7 +78,9 @@ SOURCES = dict(
         url="https://itis.swiss/_resources/vendor/oetiker/spreadbutler/fcgi/sb.fcgi/fetch?file=",
         files=("materialparameterdatabasecurrent20240604.xls", "materialparameterdatabasecurrent20220222c.xls"),
         licence="unclear: the pages carry a copyright notice and a citation request; no licence was found on them",
-        citation="IT'IS Foundation. Tissue Properties Database, relaxation times. itis.swiss/virtual-population/tissue-properties/database/relaxation-times; doi:10.13099/VIP21000-05-0",
+        citation="Baumgartner C, Hasgall PA, Di Gennaro F, Neufeld E, Lloyd B, Gosselin MC, Payne D, Klingenb\u00f6ck A, Kuster N. IT'IS Database for thermal and electromagnetic "
+                 "parameters of biological tissues, Version 5.0, August 21, 2025. doi:10.13099/VIP21000-05-0; relaxation times: "
+                 "itis.swiss/virtual-population/tissue-properties/database/relaxation-times",
         sha256={"materialparameterdatabasecurrent20240604.xls": "807205b28413091f754c1dd50e7597d623f4a217ff0b4889e456096be893044a",
                 "materialparameterdatabasecurrent20220222c.xls": "706bca58053b6257ddb9fb93a6f1e92ee08504e215b98cb3df24e2522461cf19"},
         sha256_of="the two spreadsheets as the page's table service returns them (JSON)",
