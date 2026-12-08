@@ -4,4 +4,4 @@
 current engine; then "admitted". A family whose gate rejects a level is "practice".
 """
 SPECS = [dict(id="Scanner/ErnstFlip-v0", entry_point="mrgym.envs.family:FamilyEnv", card="mrgym.envs.ernst_flip.task:card",
-              kind="admitted", family="mrgym.envs.ernst_flip", levels=(1, 2, 3), practice_levels=(1,), default_level=1, max_steps=32)]
+              kind="practice", family="mrgym.envs.ernst_flip", levels=(1, 2, 3), practice_levels=(1,), default_level=1, max_steps=32)]

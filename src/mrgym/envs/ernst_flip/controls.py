@@ -18,6 +18,9 @@ Must fail
                    the most vials of the told T1 range; per region the scanned angle with the larger signal
   epi_sweep        the cheapest sweep the console sells: six single-shot scans at their shortest repetition time
                    (50 ms; the target's is 12 to 30 ms); per region the scanned angle with the largest signal
+  epi_sweep_scaled the same six scans with the angles laid over the best angles of the told T1 range at 50 ms; per
+                   region the scanned angle with the largest signal times sqrt(target TR / 50 ms), the small-angle
+                   law of the best angle. No fit, no slice profile, no look at the object before the list is fixed
   wrong_units      the reference's angles in radians
 Ablations (the reference with one piece removed; each must lose at the levels it names)
   textbook         the reference's scans and fit give T1; the answer is the textbook angle arccos(exp(-TR / T1)) of
@@ -37,7 +40,7 @@ import numpy as np
 from . import model, task
 
 REFERENCE = "reference"
-MUST_FAIL = ("prior", "fixed_recipe", "brute_force", "epi_sweep", "wrong_units")
+MUST_FAIL = ("prior", "fixed_recipe", "brute_force", "epi_sweep", "epi_sweep_scaled", "wrong_units")
 ABLATIONS = {"textbook": (1, 2, 3), "ignores_profile": (1, 2, 3)}
 REPORTED = ("open_loop",)
 DESCRIPTIONS = dict(
@@ -46,6 +49,7 @@ DESCRIPTIONS = dict(
     fixed_recipe="one token scan, then one constant angle or the best angle of one constant T1, tuned on other worlds",
     brute_force="two scans at the pair of angles that suits most vials; per region the scanned angle with the larger signal",
     epi_sweep="six single-shot scans at 50 ms repetition time; per region the scanned angle with the largest signal",
+    epi_sweep_scaled="six single-shot scans at 50 ms on the angles that suit 50 ms; the angle of the largest signal times sqrt(target TR / 50 ms)",
     wrong_units="the reference's angles in radians",
     textbook="the reference's T1, then the textbook angle arccos(exp(-TR / T1)) (ignores the slice profile)",
     ignores_profile="the reference's scans fitted with the one-angle Ernst formula; the maximum of that curve",
@@ -179,12 +183,10 @@ def brute_force(sc):
     return _largest(t, flips, [_read(sc.scan(dict(PROBE, tr_ms=tr, flip_deg=f), rois=t["regions"])) for f in flips])
 
 
-def epi_sweep(sc):
-    """Single-shot scans cost 3 s of adjustments and three repetitions, so six of them fit the budget. Their steady
-    state is that of their own repetition time (50 ms at the least), not of the target's."""
-    t = _task(sc)
-    tr = t["target_scan"]["tr_ms"]
-    lo, hi = (model.optimum_deg(tr, v) for v in reversed(task.T1_RANGE_MS))
+def _epi_reads(sc, t, grid_tr_ms):
+    """Single-shot scans, as many of ``EPI_SCANS`` as the budget pays, on a grid over the best angles of the told T1
+    range at ``grid_tr_ms``: (the angles scanned, their read-outs)."""
+    lo, hi = (model.optimum_deg(grid_tr_ms, v) for v in reversed(task.T1_RANGE_MS))
     flips = [round(_clip(v), 1) for v in np.geomspace(lo, hi, EPI_SCANS)]
     reads = []
     for f in flips:
@@ -192,9 +194,26 @@ def epi_sweep(sc):
         if not (p["accept"] and p["scan_s"] <= sc.budget()["remaining_s"]):
             break
         reads.append(_read(sc.scan(dict(EPI, flip_deg=f), rois=t["regions"])))
+    return flips[:len(reads)], reads
+
+
+def epi_sweep(sc):
+    """Single-shot scans cost 3 s of adjustments and three repetitions, so six of them fit the budget. Their steady
+    state is that of their own repetition time (50 ms at the least), not of the target's."""
+    t = _task(sc)
+    flips, reads = _epi_reads(sc, t, t["target_scan"]["tr_ms"])
+    return _largest(t, flips, reads) if reads else prior(sc)
+
+
+def epi_sweep_scaled(sc):
+    """The same sweep laid for its own repetition time; the angle of the largest signal is carried to the target's
+    repetition time with the small-angle law (best angle proportional to the square root of TR)."""
+    t = _task(sc)
+    flips, reads = _epi_reads(sc, t, EPI["tr_ms"])
     if not reads:
         return prior(sc)
-    return _largest(t, flips[:len(reads)], reads)
+    factor = math.sqrt(t["target_scan"]["tr_ms"] / EPI["tr_ms"])
+    return _answer(_ids(t), [flips[int(np.argmax([r[i] for r in reads]))] * factor for i in _ids(t)])
 
 
 def wrong_units(sc):
@@ -203,7 +222,7 @@ def wrong_units(sc):
 
 def policies(recipe=None):
     return dict(reference=reference, prior=prior, fixed_recipe=fixed_recipe(recipe or DEFAULT_RECIPE), brute_force=brute_force,
-                epi_sweep=epi_sweep, wrong_units=wrong_units, textbook=textbook, ignores_profile=ignores_profile, open_loop=open_loop)
+                epi_sweep=epi_sweep, epi_sweep_scaled=epi_sweep_scaled, wrong_units=wrong_units, textbook=textbook, ignores_profile=ignores_profile, open_loop=open_loop)
 
 
 def tune(cfgs):

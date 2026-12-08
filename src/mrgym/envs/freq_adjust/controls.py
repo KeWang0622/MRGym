@@ -25,6 +25,9 @@ Ablations (the reference with one step removed; each must lose at the levels it 
 Reported
   open_loop       the two scans at every level and the same estimator. No scan of the reference depends on a
                   measurement (it depends on what the task states), so this is the reference with its scan list fixed
+  scan_differences   a second route: the three single-echo scans of ``one_echo_sweep``, 1 ms apart, and the phase
+                  differences between consecutive scans, averaged. The receive phase cancels in a difference, and
+                  1 ms covers +-500 Hz without a wrap: no ladder. Level 3: the reference's species step
 """
 from __future__ import annotations
 
@@ -37,7 +40,7 @@ from . import task
 REFERENCE = "reference"
 MUST_FAIL = ("prior", "fixed_recipe", "wrong_units", "one_echo_sweep")
 ABLATIONS = {"single_spacing": (2, 3), "lock_on_fat": (3,)}
-REPORTED = ("open_loop",)
+REPORTED = ("open_loop", "scan_differences")
 DESCRIPTIONS = dict(
     reference="multi-echo spgr, phase differences on a ladder of echo-time differences (0.3 ms to two echo spacings); oil named by its shift",
     prior="no scan; 0 Hz in every region",
@@ -47,6 +50,7 @@ DESCRIPTIONS = dict(
     single_spacing="two echoes 2 ms apart, no ladder: the method stated at level 1",
     lock_on_fat="the reference without the species step: a number for every region",
     open_loop="both scans at every level and the reference's estimator (a fixed scan list)",
+    scan_differences="three single-echo scans 1 ms apart; the phase differences between consecutive scans (no ladder); the reference's species step",
 )
 GAMMA_MHZ_PER_T = 42.577478518
 PROBE = dict(sequence="spgr", tr_ms=30.0, flip_deg=15.0, matrix=64, bandwidth_hz_per_px=1000.0)
@@ -152,16 +156,28 @@ def single_spacing(sc):
     return _answer(card, {i: ladder(r["realised"]["echo_times_ms"], z) for i, z in _phasors(r).items()})
 
 
-def one_echo_sweep(sc):
-    t = _task(sc)
+def _single_echoes(sc, t):
+    """Three scans of one echo, 1 ms apart: (echo times in s, {region id: the complex mean of each scan})."""
     te0 = sc.plan(dict(PROBE))["realised"]["te_ms"]
-    est = {i: [] for i in _ids(t)}
+    tes, z = [], {i: [] for i in _ids(t)}
     for k in range(3):
         r = sc.scan(dict(PROBE, te_ms=round(te0 + k, 2)), t["regions"])
-        te = r["realised"]["echo_times_ms"][0] * 1e-3
-        for i, z in _phasors(r).items():
-            est[i].append(float(np.angle(z[0])) / (2 * math.pi * te))
-    return {"offset_hz": {i: round(float(np.mean(v)), 2) for i, v in est.items()}}
+        tes.append(r["realised"]["echo_times_ms"][0] * 1e-3)
+        for i, v in _phasors(r).items():
+            z[i].append(v[0])
+    return tes, z
+
+
+def one_echo_sweep(sc):
+    tes, z = _single_echoes(sc, _task(sc))
+    return {"offset_hz": {i: round(float(np.mean([float(np.angle(v)) / (2 * math.pi * te) for v, te in zip(p, tes)])), 2) for i, p in z.items()}}
+
+
+def scan_differences(sc):
+    card = sc.info()
+    tes, z = _single_echoes(sc, card["task"])
+    return _answer(card, {i: [float(np.mean([float(np.angle(p[k + 1] * np.conj(p[k]))) / (2 * math.pi * (tes[k + 1] - tes[k])) for k in range(2)]))]
+                          for i, p in z.items()})
 
 
 def prior(sc):
@@ -189,7 +205,8 @@ def wrong_units(sc):
 
 def policies(recipe=None):
     return dict(reference=reference, prior=prior, fixed_recipe=fixed_recipe(recipe or DEFAULT_RECIPE), wrong_units=wrong_units,
-                one_echo_sweep=one_echo_sweep, single_spacing=single_spacing, lock_on_fat=lock_on_fat, open_loop=open_loop)
+                one_echo_sweep=one_echo_sweep, single_spacing=single_spacing, lock_on_fat=lock_on_fat, open_loop=open_loop,
+                scan_differences=scan_differences)
 
 
 def tune(cfgs):

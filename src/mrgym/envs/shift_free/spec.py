@@ -4,4 +4,4 @@
 current engine; then "admitted". A family whose gate rejects a level is "practice".
 """
 SPECS = [dict(id="Scanner/ShiftFree-v0", entry_point="mrgym.envs.family:FamilyEnv", card="mrgym.envs.shift_free.task:card",
-              kind="admitted", family="mrgym.envs.shift_free", levels=(1, 2, 3), practice_levels=(1,), default_level=2, max_steps=64)]
+              kind="practice", family="mrgym.envs.shift_free", levels=(1, 2, 3), practice_levels=(1,), default_level=2, max_steps=64)]

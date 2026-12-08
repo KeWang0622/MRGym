@@ -17,7 +17,7 @@ import numpy as np
 import pytest
 
 import mrgym
-from mrgym import policies
+from mrgym import cards, gate, policies
 from mrgym.env import derive_seed
 from mrgym.envs import family as F
 from mrgym.envs.t2_decay import controls, task
@@ -181,7 +181,7 @@ def _cfg(level, seed):
 
 def test_registration_and_the_constants_of_the_map():
     spec = mrgym.spec(ENV_ID)
-    assert spec.kind in ("candidate", "admitted") and (spec.family, tuple(spec.levels), spec.default_level) == ("mrgym.envs.t2_decay", (1, 2, 3), 2)
+    assert spec.kind == "practice" and (spec.family, tuple(spec.levels), spec.default_level) == ("mrgym.envs.t2_decay", (1, 2, 3), 2)     # the gate rejects levels
     assert (task.SUBJECT, task.KIND, task.ISOLATES) == ("A", "measure", "T2 decay of the spin echo")
     assert task.COMPETENCIES and all("." in c for c in task.COMPETENCIES)
     assert set(controls.policies()) == {controls.REFERENCE, *controls.MUST_FAIL, *controls.ABLATIONS, *controls.REPORTED}
@@ -277,14 +277,44 @@ def test_deliverables_the_console_cannot_evaluate_are_refused():
 
 
 # ---------------------------------------------------------------------------------------------- the controls
+FIRST_GATE = ("prior", "fixed_recipe", "one_image", "brute_force", "wrong_units")       # the must-fail policies of the first gate
+LADDERS = ("brute_force_interpolated", "brute_force_six_interpolated")                  # added by the audit of the controls
+
+
 @pytest.mark.parametrize("level", sorted(task.LEVELS))
-def test_the_reference_passes_and_every_shortcut_fails(level):
+def test_the_reference_passes_and_the_shortcuts_of_the_first_gate_fail(level):
+    assert set(controls.MUST_FAIL) == {*FIRST_GATE, *LADDERS}
     for seed in ("test:0", "test:1"):
         r = policies.run(mrgym.make(ENV_ID, level=level, seed=seed), controls.REFERENCE)
         assert r.reward == 1.0 and r.info["policy_error"] is None and r.info["budget"]["used_s"] <= task.LEVELS[level]["budget_s"]
-    for name in controls.MUST_FAIL:
+    for name in FIRST_GATE:
         r = policies.run(mrgym.make(ENV_ID, level=level, seed="test:0"), name)
         assert r.reward == 0.0 and r.info["policy_error"] is None, name
+
+
+def test_a_sweep_and_two_ablations_pass_with_other_constants_and_the_id_is_not_admitted():
+    """What the audit of the controls found. A ladder of echo times at one repetition time passes when the time of the
+    1 / e crossing is read between two echoes; the reference at one repetition time passes on a 32 matrix, where the
+    budget pays a long repetition time; a line through every echo passes when the echo times end at 40 ms. The stored
+    gate therefore rejects levels 2 and 3, and an id whose gate rejects a level is registered as ``practice``."""
+    def rewards(level, name):
+        return [policies.run(mrgym.make(ENV_ID, level=level, seed=f"test:{k}"), name).reward for k in range(4)]
+    assert rewards(2, "brute_force_interpolated") == [0.0, 1.0, 0.0, 1.0] and rewards(3, "brute_force_six_interpolated") == [1.0, 0.0, 1.0, 0.0]
+    assert rewards(2, "fixed_tr") == [0.0, 1.0, 0.0, 0.0] and rewards(2, "fixed_tr_coarse") == [1.0] * 4 == rewards(3, "fixed_tr_coarse")
+    assert rewards(3, "no_floor") == [1.0, 0.0, 0.0, 0.0] and rewards(3, "no_floor_short") == [1.0] * 4
+    assert controls.ABLATIONS == {"fixed_tr": (2, 3), "fixed_tr_coarse": (2, 3), "no_floor": (3,), "no_floor_short": (3,)}
+    stored = gate.load(ENV_ID)["levels"]
+    for level, ladder, ablations in (("2", "brute_force_interpolated", ("fixed_tr_coarse",)), ("3", "brute_force_six_interpolated", ("fixed_tr_coarse", "no_floor_short"))):
+        lv = stored[level]
+        rows = {r["policy"]: r for r in (*lv["must_fail"], *lv["ablations"])}
+        assert lv["verdict"] == "practice" and lv["reference"]["passed"] == 299
+        assert not rows[ladder]["cleared"] and rows[ladder]["passed"] > 150
+        assert all(rows[a]["required"] and not rows[a]["cleared"] and rows[a]["gap"] < 0.12 for a in ablations)
+        assert all(rows[a]["cleared"] for a in ("fixed_tr", "no_floor") if rows[a]["required"]) and all(rows[m]["cleared"] for m in ("prior", "one_image", "brute_force", "wrong_units"))
+        assert all(any(name in why for why in lv["reasons"]) for name in (ladder, *ablations))
+    card = mrgym.card(ENV_ID)
+    assert mrgym.spec(ENV_ID).kind == card["kind"] == "practice"
+    assert [cards.covered(card, lv) for lv in (1, 2, 3)] == ["no: practice level", "no: the id is registered as practice", "no: the id is registered as practice"]
 
 
 def test_the_reference_plays_the_stated_method_at_level_1_and_three_echoes_on_a_tight_budget():

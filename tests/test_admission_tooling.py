@@ -24,7 +24,7 @@ from stub_family import controls as stub_controls
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXAMPLES = os.path.join(ROOT, "examples")
 EXAMPLE_ID = "Example/T2Vials-v0"
-ADMITTED = "Scanner/T2Decay-v0"                 # an admitted id with a stored gate
+ADMITTED = "Scanner/FrequencyAdjust-v0"         # an admitted id with a stored gate
 READS_ARRAYS = {"Scanner/NoWrap-v1", "Scanner/Resolve-v0", "Scanner/FoldAway-v0", "Scanner/GhostAside-v0", "Scanner/BandFree-v0",
                 "Scanner/EPISetup-v0", "Scanner/ArtefactClinic-v0"}       # typed here: what the derivation must find today
 

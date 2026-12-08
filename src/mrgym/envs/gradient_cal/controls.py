@@ -22,6 +22,9 @@ Reported
   open_loop      the reference played as what it is: a fixed scan list and a fixed estimator
   max_bandwidth  one scan at the strongest readout gradient the console accepts, both diameters read on it: how far
                  "raise the bandwidth" goes without a second scan
+  bandwidth_extrapolation   a second route to a readout length free of the main field: one phase-encode direction at
+                 two bandwidths (300 and 600 Hz/px); the scale along the readout axis of each scan (with the bars where
+                 the gradients are non-linear), carried along a straight line in 1 / bandwidth to zero. No swapped scan
 Further policies (in ``policies()``, playable with ``mrgym demo --policy``; the gate does not run them)
   global_level   the reference with every edge at half of the mean signal of a large central circle (the edge level
                  of the phantom guidance) instead of half of the plateau next to the edge
@@ -39,7 +42,7 @@ from . import task
 REFERENCE = "reference"
 MUST_FAIL = ("prior", "fixed_recipe", "wrong_units", "brute_force", "pixel_count", "single_scan")
 ABLATIONS = {"diameter_only": (3,)}
-REPORTED = ("open_loop", "max_bandwidth")
+REPORTED = ("open_loop", "max_bandwidth", "bandwidth_extrapolation")
 DESCRIPTIONS = dict(
     reference="two scans with swapped axes; each length on the phase-encode axis; edges at half of the local plateau, interpolated; "
               "with non-linear gradients the bar pairs as well, extrapolated to the isocentre",
@@ -52,6 +55,7 @@ DESCRIPTIONS = dict(
     diameter_only="the reference without the bars: scale = diameter / 190 mm",
     open_loop="a fixed scan list (two scans with swapped axes) and the reference's estimator",
     max_bandwidth="one scan at the strongest readout gradient the console accepts, both diameters read on it",
+    bandwidth_extrapolation="one orientation at two bandwidths; the readout-axis scale extrapolated in 1 / bandwidth to zero (no swapped scan)",
     global_level="the reference with every edge at half of the mean signal of a large central circle",
     coarse_pixels="the reference on scans with 1.95 mm pixels",
 )
@@ -60,6 +64,7 @@ COARSE = dict(sequence="se", tr_ms=60.0, fov_mm=250.0, matrix=64)
 TOKEN = dict(sequence="se", tr_ms=60.0, fov_mm=250.0, matrix=32)
 SWEEP = dict(SCAN, matrix=256)
 SWEEP_BANDWIDTH = (150.0, 300.0, 600.0)
+EXTRAPOLATION_BANDWIDTH = (300.0, 600.0)
 MAX_BANDWIDTH_FROM, MAX_BANDWIDTH_STEP = 1200.0, 25.0     # max_bandwidth: the first bandwidth, going down, that the console accepts
 LINE_WIDTH_MM = 6.0          # width of the line a diameter is read on
 BAR_LINE_WIDTH_MM = 8.0      # width of the line the bar shadows are read on (it stays between the bars that run along it)
@@ -148,6 +153,12 @@ def _isocentre_scale(sc, k, axis, at, lo, hi) -> float:
     return float(1.0 / intercept)
 
 
+def _scale(sc, k, proto, axis, bars, level=None) -> float:
+    """Imaged / true length along ``axis`` on scan ``k``: from the diameter, or with ``bars`` the value at the isocentre."""
+    lo, hi, at = _span(sc, k, proto, axis, level)
+    return _isocentre_scale(sc, k, axis, at, lo, hi) if bars else (hi - lo) / task.DIAMETER_MM
+
+
 def _answer(scale: dict) -> dict:
     return dict(scale_y=round(float(scale["y"]), 5), scale_x=round(float(scale["x"]), 5))
 
@@ -167,8 +178,7 @@ def _measure(sc, proto=SCAN, bars=None, level_radius=None, swap=None):
             levels[a] = 0.5 * r["roi_readouts"][0]["mean_magnitude"][0] if level_radius else None
         else:
             scans[a], levels[a] = scans["y"], levels["y"]
-        lo, hi, at = _span(sc, scans[a], proto, a, levels[a])
-        scale[a] = _isocentre_scale(sc, scans[a], a, at, lo, hi) if bars else (hi - lo) / task.DIAMETER_MM
+        scale[a] = _scale(sc, scans[a], proto, a, bars, levels[a])
     return _answer(scale)
 
 
@@ -201,6 +211,18 @@ def max_bandwidth(sc):
     while bw > SCAN["bandwidth_hz_per_px"] and not sc.plan(dict(SCAN, bandwidth_hz_per_px=bw, pe_dir="y"))["accept"]:
         bw -= MAX_BANDWIDTH_STEP
     return _measure(sc, proto=dict(SCAN, bandwidth_hz_per_px=bw), bars=False, swap=False)
+
+
+def bandwidth_extrapolation(sc):
+    bars = not _task(sc)["told"]["gradients_linear"]
+    low, high = EXTRAPOLATION_BANDWIDTH
+    est = {}
+    for bw in (low, high):
+        proto = dict(SCAN, bandwidth_hz_per_px=bw)
+        k = sc.scan(dict(proto, pe_dir="y"))["scan_index"]
+        for a in (task.AXES if bw == low else ("x",)):                   # y is the phase-encode axis: one reading of it
+            est[a, bw] = _scale(sc, k, proto, a, bars)
+    return _answer(dict(y=est["y", low], x=(est["x", high] / low - est["x", low] / high) / (1.0 / low - 1.0 / high)))
 
 
 def brute_force(sc):
@@ -247,7 +269,8 @@ def fixed_recipe(recipe):
 def policies(recipe=None):
     return dict(reference=reference, prior=prior, fixed_recipe=fixed_recipe(recipe or DEFAULT_RECIPE), wrong_units=wrong_units,
                 brute_force=brute_force, pixel_count=pixel_count, single_scan=single_scan, diameter_only=diameter_only, open_loop=open_loop,
-                max_bandwidth=max_bandwidth, global_level=global_level, coarse_pixels=coarse_pixels)
+                max_bandwidth=max_bandwidth, bandwidth_extrapolation=bandwidth_extrapolation, global_level=global_level,
+                coarse_pixels=coarse_pixels)
 
 
 def tune(cfgs):

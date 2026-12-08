@@ -29,6 +29,9 @@ Ablations (the reference with one step removed; required where the step decides)
 Reported
   open_loop      the reference: it is a fixed scan with a fixed estimator at every level
   no_decay       the reference's fit with R = 0
+  magnitude_both_readings   a second route to which part is larger: the stated scan, magnitudes only; the stated
+                 arithmetic under both readings of the opposed-phase echo (water larger, fat larger), and the reading
+                 whose model is nearer to the magnitudes of echoes 3 to 6. No phase is read
 """
 from __future__ import annotations
 
@@ -41,7 +44,7 @@ from . import task
 REFERENCE = "reference"
 MUST_FAIL = ("prior", "fixed_recipe", "two_point", "two_point_high_flip", "one_image", "brute_force", "wrong_units")
 ABLATIONS = {"high_flip": (1, 2, 3), "single_peak": (1, 2, 3), "magnitude_only": (3,)}
-REPORTED = ("open_loop", "no_decay")
+REPORTED = ("open_loop", "no_decay", "magnitude_both_readings")
 DESCRIPTIONS = dict(
     reference="six echoes at a flip angle of 3 degrees; level 1: the stated arithmetic; else a fit of water, fat (six peaks), decay and off-resonance to the complex echoes",
     prior="no scan; the middle of the told range in every disc",
@@ -56,6 +59,7 @@ DESCRIPTIONS = dict(
     magnitude_only="the stated method (magnitudes; fat taken as the smaller part)",
     open_loop="the reference (one fixed scan, one fixed estimator)",
     no_decay="the reference's fit without the decay between the echoes",
+    magnitude_both_readings="magnitudes only: the stated arithmetic with fat as the smaller and as the larger part; the reading that predicts echoes 3 to 6 better",
 )
 SCAN = dict(task.METHOD)
 HIGH_FLIP_DEG = 20.0
@@ -80,17 +84,38 @@ def _read(sc, t, protocol):
     return np.array(r["realised"]["echo_times_ms"], float), mag, cplx
 
 
-def stated_pdff(te, m) -> float:
-    """The arithmetic of level 1 on six magnitudes (opposed, in, opposed, in, ...): percent."""
+def _stated(te, m, sign=1.0) -> tuple:
+    """The arithmetic of level 1 on six magnitudes (opposed, in, opposed, in, ...): (water, fat, decay rate per ms) at
+    the first echo time. ``sign``: +1 reads the opposed-phase echo with water as the larger part, -1 with fat."""
     c1, c2, c4 = (float(task.spectrum(te[k]).real) for k in (0, 1, 3))
     rate = math.log(m[1] / m[3]) / (te[3] - te[1])                        # step 3: decay from two in-phase echoes, first guess
     for again in (True, False):
         in_phase = m[1] * math.exp(rate * (te[1] - te[0]))                # step 4: the in-phase signal at the first echo time
-        fat = (in_phase - m[0]) / (c2 - c1)
+        fat = (in_phase - sign * m[0]) / (c2 - c1)
         water = in_phase - c2 * fat
         if again:                                                         # step 5: the fat vector shrinks between t2 and t4; take that out
             rate = math.log(m[1] * (water + c4 * fat) / (m[3] * (water + c2 * fat))) / (te[3] - te[1])
+    return water, fat, rate
+
+
+def stated_pdff(te, m) -> float:
+    """The stated arithmetic, fat taken as the smaller part: percent."""
+    water, fat, _ = _stated(te, m)
     return float(np.clip(100.0 * fat / (water + fat), 0.0, 100.0))
+
+
+def both_readings_pdff(te, m) -> float:
+    """The stated arithmetic under both readings of the opposed-phase echo; the reading whose model
+    |W + c(t) F| exp(-R (t - t1)) lies nearer to the magnitudes of echoes 3 to 6: percent."""
+    c, fits = task.spectrum(te), []
+    for sign in (1.0, -1.0):
+        try:
+            water, fat, rate = _stated(te, m, sign)
+        except (ValueError, ZeroDivisionError):
+            continue
+        model = np.abs(water + c * fat) * np.exp(-rate * (te - te[0]))
+        fits.append((float(((model[2:] - m[2:]) ** 2).sum()), 100.0 * fat / (water + fat)))
+    return float(np.clip(min(fits)[1], 0.0, 100.0)) if fits else 50.0
 
 
 def two_point_pdff(m) -> float:
@@ -132,10 +157,10 @@ def _fit(sc, flip_deg=SCAN["flip_deg"], **options):
     return dict(pdff_percent={i: round(fit_complex(te, cplx[i], psi_max, **options)["pdff"], 2) for i in _ids(t)})
 
 
-def stated(sc):
+def stated(sc, arithmetic=stated_pdff):
     t = _task(sc)
     te, mag, _ = _read(sc, t, SCAN)
-    return dict(pdff_percent={i: round(stated_pdff(te, mag[i]), 2) for i in _ids(t)})
+    return dict(pdff_percent={i: round(arithmetic(te, mag[i]), 2) for i in _ids(t)})
 
 
 def reference(sc):
@@ -215,6 +240,10 @@ def magnitude_only(sc):
     return stated(sc)
 
 
+def magnitude_both_readings(sc):
+    return stated(sc, both_readings_pdff)
+
+
 def no_decay(sc):
     return _fit(sc, decay=False)
 
@@ -222,7 +251,8 @@ def no_decay(sc):
 def policies(recipe=None):
     return dict(reference=reference, prior=prior, fixed_recipe=fixed_recipe(recipe or DEFAULT_RECIPE), two_point=two_point,
                 two_point_high_flip=two_point_high_flip, one_image=one_image, brute_force=brute_force, wrong_units=wrong_units,
-                high_flip=high_flip, single_peak=single_peak, magnitude_only=magnitude_only, open_loop=open_loop, no_decay=no_decay)
+                high_flip=high_flip, single_peak=single_peak, magnitude_only=magnitude_only, open_loop=open_loop, no_decay=no_decay,
+                magnitude_both_readings=magnitude_both_readings)
 
 
 def tune(cfgs):

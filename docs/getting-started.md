@@ -210,27 +210,27 @@ the one place they are listed):
 <!-- TIMING:START -->
 | Sequence | matrix 64 | matrix 128 | matrix 256 |
 |---|---:|---:|---:|
-| spgr | 0.24 | 0.26 | 0.29 |
-| spgr, 4 echoes | 0.62 | 0.68 | 0.84 |
-| afi | 0.40 | 0.43 | 0.51 |
-| se | 0.23 | 0.25 | 0.30 |
-| ir | 0.23 | 0.26 | 0.30 |
-| bssfp | 0.40 | 0.41 | 0.46 |
-| epi | 0.66 | 0.71 | refused |
-| fse, 8 echoes | 0.86 | 0.90 | 1.06 |
-| fse, 16 echoes | 1.33 | 1.38 | 1.60 |
-| fse, 32 echoes | 2.88 | 2.96 | 3.32 |
-| mese, 8 echoes | 1.11 | 1.19 | 1.49 |
-| mese, 32 echoes | 4.72 | 5.09 | 6.31 |
-| megre, 4 echoes | 0.67 | 0.74 | 0.91 |
-| megre, 16 echoes | 2.00 | 2.30 | 2.86 |
-| dwse, b 0 | 0.30 | 0.30 | 0.35 |
-| dwse, b 1000 | 0.23 | 0.25 | 0.28 |
-| satrec | 0.28 | 0.30 | 0.34 |
-| fse, 8 echoes, inversion | 0.71 | 0.79 | 0.93 |
-| fse, 4 echoes, TR 500 ms | 0.77 | 0.83 | 0.93 |
+| spgr | 0.60 | 0.62 | 0.72 |
+| spgr, 4 echoes | 1.57 | 1.76 | 2.17 |
+| afi | 1.06 | 1.67 | 1.36 |
+| se | 0.63 | 0.67 | 0.79 |
+| ir | 0.62 | 0.67 | 0.79 |
+| bssfp | 1.26 | 1.37 | 1.45 |
+| epi | 1.92 | 2.03 | refused |
+| fse, 8 echoes | 3.43 | 3.60 | 4.36 |
+| fse, 16 echoes | 5.62 | 5.72 | 4.63 |
+| fse, 32 echoes | 9.29 | 9.34 | 11.06 |
+| mese, 8 echoes | 3.03 | 3.26 | 6.14 |
+| mese, 32 echoes | 16.29 | 16.08 | 20.18 |
+| megre, 4 echoes | 1.74 | 1.84 | 2.16 |
+| megre, 16 echoes | 5.93 | 8.90 | 11.30 |
+| dwse, b 0 | 0.68 | 0.72 | 0.82 |
+| dwse, b 1000 | 0.55 | 0.58 | 0.62 |
+| satrec | 0.62 | 0.69 | 0.74 |
+| fse, 8 echoes, inversion | 1.55 | 1.73 | 2.38 |
+| fse, 4 echoes, TR 500 ms | 1.86 | 1.87 | 2.37 |
 
-world generation, once per episode: brain 0.73 s, abdomen 0.75 s, qa 0.08 s
+world generation, once per episode: brain 1.91 s, abdomen 2.58 s, qa 0.33 s
 brain phantom at 3 T, one thread, median of 3, processor seconds, noise-free data not cached; a repeated protocol reuses it
 <!-- TIMING:END -->
 
