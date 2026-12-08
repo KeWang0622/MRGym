@@ -306,8 +306,14 @@ def baselines_summary(data, roles):
     return sorted(out, key=lambda s: (-rank(s, "claim"), -rank(s, "practice"), s["model"]))
 
 
+def _p1(x):
+    """A share as a percentage with one decimal. The product is rounded to nine decimals first, so that a share that ends on a 5
+    (837 passes of 1,200 episodes = 69.75 %) is printed as the rounded exact value and not as the float below it (69.7)."""
+    return f"{round(100 * x, 9):.1f}"
+
+
 def _pct(x):
-    return "-" if x is None else f"{100 * x:.1f} %"
+    return "-" if x is None else f"{_p1(x)} %"
 
 
 def _levels(k, word):
@@ -329,7 +335,7 @@ def _baselines_table(summary, word):
            f"{word.capitalize()} levels without a pass | Episodes ended by a limit |", "|---|---|---|---|---|---|"]
     for s in summary:
         c = s["claim"]
-        interval = _pct(c["mean"]) if c["mean"] is None else f"{_pct(c['mean'])} [{100 * c['lo']:.1f}, {100 * c['hi']:.1f}]"
+        interval = _pct(c["mean"]) if c["mean"] is None else f"{_pct(c['mean'])} [{_p1(c['lo'])}, {_p1(c['hi'])}]"
         out.append(f"| {s['name']} | {s['thinking']} | {cell(s, 'practice', _pct(s['practice']['mean']))} | {cell(s, 'claim', interval)} | "
                    f"{c['zero']} of {c['levels']} | {_pct(s['ended_share'])} |")
     return "\n".join(out)
@@ -343,7 +349,7 @@ def _baselines_shown(data, roles, summary, word):
     for role, name in (("practice", "practice"), ("claim", word)):
         means = [s[role]["mean"] for s in summary if s[role]["mean"] is not None]
         if means:
-            span = _pct(means[0]) if min(means) == max(means) else f"{100 * min(means):.1f} to {_pct(max(means))}"
+            span = _pct(means[0]) if min(means) == max(means) else f"{_p1(min(means))} to {_pct(max(means))}"
             spans.append(f"{span}{'' if spans else ' of the episodes'} on the {name} levels")
     claim = [r for r in data["rows"] if roles[r["id"], r["level"]] == ("claim", None)]
     dead = sum(not any(r["passed"].values()) for r in claim)
