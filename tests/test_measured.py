@@ -91,10 +91,34 @@ def test_every_row_says_what_was_measured_and_how_it_is_judged(table):
         tested = [q["id"] for q in r["rows"] if not q["declared"]]
         assert named(cells[-2]) == set(tested) and (not tested or cells[-2].startswith(f"{len(tested)} of {len(tested)} pass: ")), r["rung"]
         assert named(cells[-1]) == {q["id"] for q in r["rows"] if q["declared"]} and "GROWN" not in cells[-1], r["rung"]
-    assert "FAIL" not in text and len(text.split()) < 3000              # the page is the summary; the rows are in the stored table
+    assert "FAIL" not in text and len(text.split()) < 3300              # the page is the summary; the rows are in the stored table
     first = text.split("\n\n")[1]
     assert "**What is shown:** statistics of images and signals from public phantom sessions on real scanners" in first
     assert "**What is not shown:** a scan of this console's sequences on one physical object" in first
+
+
+def test_every_row_has_a_kind_and_both_pages_count_them(R, table):
+    """A row that passes says one thing when a signal of the engine is held against a measurement and another when a
+    table of the package is held against the published one: every row has a kind, and the pages give the counts."""
+    rows = _rows(table)
+    assert table["kinds"] == R.KINDS and set(R.KIND.values()) == set(R.KINDS)
+    assert {q["id"]: q["kind"] for q in rows} == R.KIND, "every row has the kind the tool gives it, and the tool names no other row"
+    tested = [q for q in rows if not q["declared"]]
+    count = lambda kind: sum(q["kind"] == kind for q in tested)           # noqa: E731
+    text = (ROOT / "docs" / "physics" / "measured.md").read_text(encoding="utf-8")
+    section = text.split("## What the rows compare")[1].split("\n## ")[0]
+    assert f"Of the {len(tested)} rows with a tolerance, {count('signal')} hold a signal or image of the engine against a measured or published number" in section
+    for kind in R.KINDS:                                                  # every row is named on the line of its kind, once
+        cells = next(ln for ln in section.splitlines() if ln.startswith(f"| {kind} | ")).split(" | ")
+        for cell, declared in ((cells[-2], False), (cells[-1], True)):
+            ids = [q["id"] for q in rows if q["kind"] == kind and q["declared"] == declared]
+            assert re.findall(r"M\d+b?\.\d+", cell) == ids and cell.startswith(f"{len(ids)}: " if ids else "-"), kind
+    summary = " ".join((ROOT / "docs" / "physics.md").read_text(encoding="utf-8").split())      # the summary of the physics page gives the same counts
+    assert f"{len(tested)} of {len(tested)} rows with a tolerance pass" in summary and f"{len(rows) - len(tested)} rows are declared differences" in summary
+    assert (f"{count('signal')} of the {len(tested)} hold a signal or image of the engine against a measured or published number; the others test the shape "
+            f"of a curve ({count('form')}), a table or declared value of the package ({count('constant')}), the analysis code ({count('tool')}) or the engine against "
+            f"itself ({count('engine only')})") in summary
+    assert count("timing") == count("object") == 0                        # the sentence names every kind that has a row with a tolerance
 
 
 def test_declared_differences_have_not_grown(R, table):

@@ -2,7 +2,7 @@
  "schema": "mrgym-measured/1",
  "engine": "mrgym-engine-0.3.0",
  "command": "python tools/measured/run_all.py --write",
- "tool": "9c0acc6c4776ad9f",
+ "tool": "0c313458392c3948",
  "extracts": {
   "M1_t1_challenge.json": "3c70c0e9133c95abf768dd9c7db15fc356fc6cd9884c375c4cc655912a406df3",
   "M6_acr.json": "d343879040db0571683b638877235357fd4a16b94b5963c600aae137f48b7f82",
@@ -98,6 +98,15 @@
    "stored": "nothing: the rung runs with --fetch only, and the repository keeps the counts it found"
   }
  ],
+ "kinds": {
+  "signal": "a number derived from a signal or image that the engine or its design layer computed for the stated protocol, against a measured or published number",
+  "form": "the shape of a curve: measured signals fitted with the form or signal model the engine serves, or the engine run on an object fitted to the same measurement",
+  "timing": "the console's realised timing against published product protocols",
+  "constant": "a table, a constant or a drawn range of the package against the published or measured value; no signal is computed",
+  "tool": "the analysis code applied to measured data, against a published or hand-computed figure; no engine in the row",
+  "object": "what the measured object or session shows and the engine does not hold; the size does not depend on a signal of the engine",
+  "engine only": "the engine against itself, or the engine's number stated; a measured quantity is an input or is quoted beside it"
+ },
  "rungs": [
   {
    "rung": "M0",
@@ -112,7 +121,8 @@
      "tolerance": "≤ 0.4 mm (the table's accuracy)",
      "declared": false,
      "passed": true,
-     "note": ""
+     "note": "",
+     "kind": "constant"
     },
     {
      "id": "M0.2",
@@ -123,7 +133,8 @@
      "tolerance": "0 (a transcription; engine 0.2.0 had 496.0 for sphere 5, the table 496.7)",
      "declared": false,
      "passed": true,
-     "note": ""
+     "note": "",
+     "kind": "constant"
     },
     {
      "id": "M0.3",
@@ -137,7 +148,8 @@
      "ceiling": 3.6,
      "passed": true,
      "known": 9,
-     "note": ""
+     "note": "",
+     "kind": "constant"
     },
     {
      "id": "M0.4",
@@ -151,7 +163,8 @@
      "ceiling": 21.0,
      "passed": true,
      "known": 9,
-     "note": ""
+     "note": "",
+     "kind": "constant"
     },
     {
      "id": "M0.5",
@@ -162,7 +175,8 @@
      "tolerance": "0 (a transcription)",
      "declared": false,
      "passed": true,
-     "note": ""
+     "note": "",
+     "kind": "constant"
     },
     {
      "id": "M0.6",
@@ -176,7 +190,8 @@
      "ceiling": 70.0,
      "passed": true,
      "known": 3,
-     "note": ""
+     "note": "",
+     "kind": "timing"
     },
     {
      "id": "M0.7",
@@ -190,7 +205,8 @@
      "ceiling": 43.0,
      "passed": true,
      "known": 3,
-     "note": ""
+     "note": "",
+     "kind": "timing"
     },
     {
      "id": "M0.8",
@@ -204,7 +220,8 @@
      "ceiling": 22.0,
      "passed": true,
      "known": 9,
-     "note": "Found while adding the T2 plate, whose outline is the section at its own height (197.3 mm); the outline measured in rung M9 agrees with that."
+     "note": "Found while adding the T2 plate, whose outline is the section at its own height (197.3 mm); the outline measured in rung M9 agrees with that.",
+     "kind": "constant"
     }
    ],
    "extracts": [
@@ -215,7 +232,7 @@
     "The tables are NMR reference measurements at 20 °C. Rows M0.2 to M0.4 and M0.8 are about the older world `nist_t1`: its T1 list is the table since engine 0.3.0 (M0.2; on 0.2.0 sphere 5 was 0.7 ms off), its T2 rule, its water and its outline are as they were. M0.5 is the data of both plates."
    ],
    "engine": "mrgym-engine-0.3.0",
-   "date_utc": "2026-12-07"
+   "date_utc": "2026-12-10"
   },
   {
    "rung": "M1",
@@ -230,7 +247,8 @@
      "tolerance": "within the interquartile range of the maps, per sphere (1.0, 0.6, 0.5, 0.5, 0.7, 1.8 points)",
      "declared": false,
      "passed": true,
-     "note": "One number was fitted: the noise level, so that the scatter inside spheres 3 to 5 equals the measured median (default noise × 0.40). The row is then a test of how noise propagates, not of the noise level."
+     "note": "One number was fitted: the noise level, so that the scatter inside spheres 3 to 5 equals the measured median (default noise × 0.40). The row is then a test of how noise propagates, not of the noise level.",
+     "kind": "signal"
     },
     {
      "id": "M1.2",
@@ -241,7 +259,8 @@
      "tolerance": "error inside the interquartile range of the maps",
      "declared": false,
      "passed": true,
-     "note": "Complex fit of the same spheres: measured -5.6 / -4.1 %, engine -0.07 / -0.20 %."
+     "note": "Complex fit of the same spheres: measured -5.6 / -4.1 %, engine -0.07 / -0.20 %.",
+     "kind": "signal"
     },
     {
      "id": "M1.3",
@@ -252,7 +271,8 @@
      "tolerance": "inside the interquartile range of the maps, each sphere",
      "declared": false,
      "passed": true,
-     "note": ""
+     "note": "",
+     "kind": "signal"
     },
     {
      "id": "M1.4",
@@ -263,7 +283,8 @@
      "tolerance": "≤ 0.5 % (a tenth of the spread between sites)",
      "declared": false,
      "passed": true,
-     "note": ""
+     "note": "",
+     "kind": "engine only"
     },
     {
      "id": "M1.5",
@@ -277,7 +298,8 @@
      "ceiling": 5.5,
      "passed": true,
      "known": 7,
-     "note": ""
+     "note": "",
+     "kind": "signal"
     },
     {
      "id": "M1.6",
@@ -291,7 +313,8 @@
      "ceiling": 2.8,
      "passed": true,
      "known": 2,
-     "note": ""
+     "note": "",
+     "kind": "signal"
     }
    ],
    "extracts": [
@@ -304,7 +327,7 @@
     "The measured bias by phantom version is a reading of the database; that the reference list of the older units causes it is a hypothesis."
    ],
    "engine": "mrgym-engine-0.3.0",
-   "date_utc": "2026-12-07"
+   "date_utc": "2026-12-10"
   },
   {
    "rung": "M2",
@@ -319,7 +342,8 @@
      "tolerance": "1550 to 1650 ms × 1989 / 2000 (the figure is given to two digits)",
      "declared": false,
      "passed": true,
-     "note": ""
+     "note": "",
+     "kind": "signal"
     },
     {
      "id": "M2.2",
@@ -330,7 +354,8 @@
      "tolerance": "1.5 to 2.5 (the rule is given to one digit)",
      "declared": false,
      "passed": true,
-     "note": ""
+     "note": "",
+     "kind": "signal"
     },
     {
      "id": "M2.3",
@@ -344,7 +369,8 @@
      "ceiling": 11.0,
      "passed": true,
      "known": 10,
-     "note": "The engine predicts a sign that depends on the vendor's RF phase increment; no measured number per vendor was found, so this is not a test yet."
+     "note": "The engine predicts a sign that depends on the vendor's RF phase increment; no measured number per vendor was found, so this is not a test yet.",
+     "kind": "engine only"
     }
    ],
    "extracts": [
@@ -355,7 +381,7 @@
     "Engine: world `nist_t1` with T1 and T2 of Table S1 (3 T), 3D `spgr`, 2, 5, 10, 20, 25, 30 degrees, 280 Hz per pixel, matrix 256; realised TR 9.33 ms, TE 3.04 ms (published 6.6 / 2.44: the console is slower, row M0.6); fitted with the nominal angles as both papers do, no B1 map."
    ],
    "engine": "mrgym-engine-0.3.0",
-   "date_utc": "2026-12-07"
+   "date_utc": "2026-12-10"
   },
   {
    "rung": "M2b",
@@ -370,7 +396,8 @@
      "tolerance": "within 2 SD of the measurement",
      "declared": false,
      "passed": true,
-     "note": ""
+     "note": "",
+     "kind": "signal"
     },
     {
      "id": "M2b.2",
@@ -381,7 +408,8 @@
      "tolerance": "within 2 SD of the measurement",
      "declared": false,
      "passed": true,
-     "note": ""
+     "note": "",
+     "kind": "signal"
     }
    ],
    "extracts": [],
@@ -390,7 +418,7 @@
     "Engine: the slice integral of `spgr` with `rf_pulse=fast` (time-bandwidth 2, Hann window), ideal and default spoiling, T2 = T1 / 10 and T1 / 2 (the paper does not state T2); the four results span the range shown."
    ],
    "engine": "mrgym-engine-0.3.0",
-   "date_utc": "2026-12-07"
+   "date_utc": "2026-12-10"
   },
   {
    "rung": "M3b",
@@ -405,7 +433,8 @@
      "tolerance": "the measured mean lies between the two pulse shapes (the product pulse is not published)",
      "declared": false,
      "passed": true,
-     "note": ""
+     "note": "",
+     "kind": "signal"
     },
     {
      "id": "M3b.2",
@@ -416,7 +445,8 @@
      "tolerance": "the measured mean lies between the two pulse shapes (the product pulse is not published)",
      "declared": false,
      "passed": true,
-     "note": ""
+     "note": "",
+     "kind": "signal"
     },
     {
      "id": "M3b.3",
@@ -427,7 +457,8 @@
      "tolerance": "the measured mean lies between the two pulse shapes (the product pulse is not published)",
      "declared": false,
      "passed": true,
-     "note": ""
+     "note": "",
+     "kind": "signal"
     },
     {
      "id": "M3b.4",
@@ -438,7 +469,8 @@
      "tolerance": "the measured mean lies between the two pulse shapes",
      "declared": false,
      "passed": true,
-     "note": "The ratio of the refocusing slice to the excitation slice is a protocol parameter of the console; 1.2 is the value the paper states for its product sequence, taken from its protocol and not fitted."
+     "note": "The ratio of the refocusing slice to the excitation slice is a protocol parameter of the console; 1.2 is the value the paper states for its product sequence, taken from its protocol and not fitted.",
+     "kind": "signal"
     },
     {
      "id": "M3b.5",
@@ -449,7 +481,8 @@
      "tolerance": "the measured mean lies between the two pulse shapes",
      "declared": false,
      "passed": true,
-     "note": "The ratio of the refocusing slice to the excitation slice is a protocol parameter of the console; 1.2 is the value the paper states for its product sequence, taken from its protocol and not fitted."
+     "note": "The ratio of the refocusing slice to the excitation slice is a protocol parameter of the console; 1.2 is the value the paper states for its product sequence, taken from its protocol and not fitted.",
+     "kind": "signal"
     },
     {
      "id": "M3b.6",
@@ -460,7 +493,8 @@
      "tolerance": "the measured mean lies between the two pulse shapes",
      "declared": false,
      "passed": true,
-     "note": "The ratio of the refocusing slice to the excitation slice is a protocol parameter of the console; 1.2 is the value the paper states for its product sequence, taken from its protocol and not fitted."
+     "note": "The ratio of the refocusing slice to the excitation slice is a protocol parameter of the console; 1.2 is the value the paper states for its product sequence, taken from its protocol and not fitted.",
+     "kind": "signal"
     },
     {
      "id": "M3b.7",
@@ -471,7 +505,8 @@
      "tolerance": "a wider refocusing slice gives a smaller error, for both pulses and all three angles (another sequence than the measured one, not a difference of the engine from the measurement)",
      "declared": false,
      "passed": true,
-     "note": "Product sequences differ in this ratio: 1.2 on the scanner of the measurement, 1.5 as a manufacturer's default of fast spin echo (Sarlls & Pierpaoli 2008), 1.0 for a preset turbo spin echo (Sammet 2013); see docs/physics/references.md. The wider the refocusing slice, the fewer spins of the excited slice see a refocusing angle below the nominal one, and the fewer stimulated echoes bias the fit."
+     "note": "Product sequences differ in this ratio: 1.2 on the scanner of the measurement, 1.5 as a manufacturer's default of fast spin echo (Sarlls & Pierpaoli 2008), 1.0 for a preset turbo spin echo (Sammet 2013); see docs/physics/references.md. The wider the refocusing slice, the fewer spins of the excited slice see a refocusing angle below the nominal one, and the fewer stimulated echoes bias the fit.",
+     "kind": "engine only"
     }
    ],
    "extracts": [],
@@ -482,7 +517,7 @@
     "What was fixed before the comparison: the ratio of the two slices (from the paper's protocol), and the periodic state of the repetition with its gratings (checked against an isochromat ensemble and the design layer, rows J9 and J20 of `mrgym validate`). Nothing was fitted to the measured means."
    ],
    "engine": "mrgym-engine-0.3.0",
-   "date_utc": "2026-12-07"
+   "date_utc": "2026-12-10"
   },
   {
    "rung": "M4 / M8",
@@ -497,7 +532,8 @@
      "tolerance": "≤ 1 point (declared by this tool: the table gives the shares to 0.1 point and no spread)",
      "declared": false,
      "passed": true,
-     "note": ""
+     "note": "",
+     "kind": "constant"
     },
     {
      "id": "M4.2",
@@ -511,7 +547,8 @@
      "ceiling": 0.12,
      "passed": true,
      "known": 11,
-     "note": "The engine's list is the six-peak model that Hernando 2017 lists, and since engine 0.3.0 the engine cites it as that (0.2.0 named this table). The model puts the glycerol peak at 4.31 ppm; that is kept and stated."
+     "note": "The engine's list is the six-peak model that Hernando 2017 lists, and since engine 0.3.0 the engine cites it as that (0.2.0 named this table). The model puts the glycerol peak at 4.31 ppm; that is kept and stated.",
+     "kind": "constant"
     },
     {
      "id": "M4.3",
@@ -522,7 +559,8 @@
      "tolerance": "inside the range of the acquisitions of the shipped maps",
      "declared": false,
      "passed": true,
-     "note": "All of the engine's error is T1 weighting, and the T1 of the emulsions is declared (water 900 / 1000 ms, oil 260 / 340 ms at 1.5 / 3 T), not published."
+     "note": "All of the engine's error is T1 weighting, and the T1 of the emulsions is declared (water 900 / 1000 ms, oil 260 / 340 ms at 1.5 / 3 T), not published.",
+     "kind": "signal"
     },
     {
      "id": "M8.1",
@@ -533,7 +571,8 @@
      "tolerance": "≤ 3 % (between the residual of the study's own model and that of one peak)",
      "declared": false,
      "passed": true,
-     "note": ""
+     "note": "",
+     "kind": "form"
     },
     {
      "id": "M8.2",
@@ -544,7 +583,8 @@
      "tolerance": "mean inside the range of the shipped maps; slope inside the published 0.96 to 1.02",
      "declared": false,
      "passed": true,
-     "note": "The spread per acquisition is wider than that of the shipped maps: an error that depends on the echo times, from the 0.09 ppm in row M8.3."
+     "note": "The spread per acquisition is wider than that of the shipped maps: an error that depends on the echo times, from the 0.09 ppm in row M8.3.",
+     "kind": "form"
     },
     {
      "id": "M8.3",
@@ -558,7 +598,8 @@
      "ceiling": 0.1,
      "passed": true,
      "known": 1,
-     "note": "Hernando 2014 measured −0.01085 ppm per °C; the engine has no temperature. The best-fit shift assumes liver-fat amplitudes for peanut oil."
+     "note": "Hernando 2014 measured −0.01085 ppm per °C; the engine has no temperature. The best-fit shift assumes liver-fat amplitudes for peanut oil.",
+     "kind": "constant"
     }
    ],
    "extracts": [
@@ -570,7 +611,7 @@
     "Not compared here: the effect of temperature (a phantom at 20 °C fitted with the 37 °C model). The engine has one peak table, that of the body; reproducing the effect takes another table."
    ],
    "engine": "mrgym-engine-0.3.0",
-   "date_utc": "2026-12-07"
+   "date_utc": "2026-12-10"
   },
   {
    "rung": "M5",
@@ -585,7 +626,8 @@
      "tolerance": "0 outside the range of the studies",
      "declared": false,
      "passed": true,
-     "note": "The ranges are wide (white-matter T1 at 1.5 T: 612 to 1587 ms over 7 studies), and the compilation shares sources with the table: where it holds one study the comparison would be circular and is not counted."
+     "note": "The ranges are wide (white-matter T1 at 1.5 T: 612 to 1587 ms over 7 studies), and the compilation shares sources with the table: where it holds one study the comparison would be circular and is not counted.",
+     "kind": "constant"
     },
     {
      "id": "M5.2",
@@ -599,7 +641,8 @@
      "ceiling": 17.0,
      "passed": true,
      "known": null,
-     "note": ""
+     "note": "",
+     "kind": "constant"
     }
    ],
    "extracts": [],
@@ -625,7 +668,8 @@
      "tolerance": "the commonest measured value",
      "declared": false,
      "passed": true,
-     "note": ""
+     "note": "",
+     "kind": "constant"
     },
     {
      "id": "M6.2",
@@ -636,7 +680,8 @@
      "tolerance": "largest error ≤ 2 SD of the real chords",
      "declared": false,
      "passed": true,
-     "note": "Real images spread three to four times wider than the engine's healthy gradient error; they carry distortion correction and edge shading."
+     "note": "Real images spread three to four times wider than the engine's healthy gradient error; they carry distortion correction and edge shading.",
+     "kind": "signal"
     },
     {
      "id": "M6.3",
@@ -650,7 +695,8 @@
      "ceiling": 1.3,
      "passed": true,
      "known": 4,
-     "note": ""
+     "note": "",
+     "kind": "signal"
     },
     {
      "id": "M6.4",
@@ -661,7 +707,8 @@
      "tolerance": "inside the range of the real scanners",
      "declared": false,
      "passed": true,
-     "note": ""
+     "note": "",
+     "kind": "signal"
     },
     {
      "id": "M6.5",
@@ -675,7 +722,8 @@
      "ceiling": 0.02,
      "passed": true,
      "known": 4,
-     "note": ""
+     "note": "",
+     "kind": "signal"
     },
     {
      "id": "M6.6",
@@ -689,7 +737,8 @@
      "ceiling": 0.22,
      "passed": true,
      "known": 5,
-     "note": ""
+     "note": "",
+     "kind": "signal"
     },
     {
      "id": "M6.7",
@@ -700,7 +749,8 @@
      "tolerance": "inside the range of the real scanners",
      "declared": false,
      "passed": true,
-     "note": ""
+     "note": "",
+     "kind": "signal"
     },
     {
      "id": "M6.8",
@@ -714,7 +764,8 @@
      "ceiling": 4.2,
      "passed": true,
      "known": 2,
-     "note": "The noise level of the QA system is that of the GE scanners with the coil HEAD. Of the Siemens series one names its coil (HeadNeck_20_TCS); that the others are 20-channel arrays as well is an assumption. Corner noise is not valid for arrays or masked backgrounds (the two Philips series gave no value)."
+     "note": "The noise level of the QA system is that of the GE scanners with the coil HEAD. Of the Siemens series one names its coil (HeadNeck_20_TCS); that the others are 20-channel arrays as well is an assumption. Corner noise is not valid for arrays or masked backgrounds (the two Philips series gave no value).",
+     "kind": "signal"
     },
     {
      "id": "M6.9",
@@ -725,7 +776,8 @@
      "tolerance": "inside the range over the three 1.5 T scanners of one vendor",
      "declared": false,
      "passed": true,
-     "note": ""
+     "note": "",
+     "kind": "signal"
     },
     {
      "id": "M6.10",
@@ -736,7 +788,8 @@
      "tolerance": "inside the range of the real scanners",
      "declared": false,
      "passed": true,
-     "note": "The declared relaxation times of the ACR solution (T1 150 ms, T2 130 ms) set this ratio."
+     "note": "The declared relaxation times of the ACR solution (T1 150 ms, T2 130 ms) set this ratio.",
+     "kind": "signal"
     },
     {
      "id": "M6.11",
@@ -750,7 +803,8 @@
      "ceiling": 21.0,
      "passed": true,
      "known": 6,
-     "note": ""
+     "note": "",
+     "kind": "signal"
     },
     {
      "id": "M6.12",
@@ -764,7 +818,8 @@
      "ceiling": 4.0,
      "passed": true,
      "known": 12,
-     "note": "Seen on the real images. Row M6.2 leaves out the top-bottom chord of slice 1 on the real images, where the wedges lie on it (on 1 of the 9 scanners it is more than 10 mm short), and 1 chord of slice 5 that is cut short likewise."
+     "note": "Seen on the real images. Row M6.2 leaves out the top-bottom chord of slice 1 on the real images, where the wedges lie on it (on 1 of the 9 scanners it is more than 10 mm short), and 1 chord of slice 5 that is cut short likewise.",
+     "kind": "object"
     },
     {
      "id": "M6.13",
@@ -775,7 +830,8 @@
      "tolerance": "the function returns the hand-computed figure to 4 decimals",
      "declared": false,
      "passed": true,
-     "note": ""
+     "note": "",
+     "kind": "tool"
     }
    ],
    "extracts": [
@@ -787,7 +843,7 @@
     "The provenance of the series is unknown: scanner state, image filters, coil combination, and whether a set was chosen because it fails a test."
    ],
    "engine": "mrgym-engine-0.3.0",
-   "date_utc": "2026-12-07"
+   "date_utc": "2026-12-10"
   },
   {
    "rung": "M7",
@@ -802,7 +858,8 @@
      "tolerance": "within 2 SD of the article's values",
      "declared": false,
      "passed": true,
-     "note": ""
+     "note": "",
+     "kind": "tool"
     },
     {
      "id": "M7.2",
@@ -813,7 +870,8 @@
      "tolerance": "≤ 0.30 % (the relative uncertainty the article gives for T1)",
      "declared": false,
      "passed": true,
-     "note": ""
+     "note": "",
+     "kind": "form"
     },
     {
      "id": "M7.3",
@@ -824,7 +882,8 @@
      "tolerance": "≤ 0.61 % (the relative uncertainty the article gives for T2)",
      "declared": false,
      "passed": true,
-     "note": ""
+     "note": "",
+     "kind": "form"
     },
     {
      "id": "M7.4",
@@ -835,7 +894,8 @@
      "tolerance": "inside the range the engine draws",
      "declared": false,
      "passed": true,
-     "note": "Assumes a read-out that saturates; the sequence has four echoes per excitation. Stupic 2021 reports about 0.85 on its scanner."
+     "note": "Assumes a read-out that saturates; the sequence has four echoes per excitation. Stupic 2021 reports about 0.85 on its scanner.",
+     "kind": "constant"
     },
     {
      "id": "M7.5",
@@ -849,7 +909,8 @@
      "ceiling": 4.6,
      "passed": true,
      "known": 2,
-     "note": ""
+     "note": "",
+     "kind": "signal"
     }
    ],
    "extracts": [
@@ -860,7 +921,7 @@
     "Measured: Siemens Healthineers MAGNETOM Prisma Fit, 3 T; inversion recovery TR 4000 ms, TE 8.8 ms, 13 TI from 50 to 3000 ms; spin echo TR 3500 ms, 10 TE; mean of a central disc of 2067 pixels. Engine: sequence `ir` with the same TR, TI, matrix, slice and bandwidth on a disc with the fitted T1 and T2."
    ],
    "engine": "mrgym-engine-0.3.0",
-   "date_utc": "2026-12-07"
+   "date_utc": "2026-12-10"
   },
   {
    "rung": "M9",
@@ -875,7 +936,8 @@
      "tolerance": "≤ 3 × the repeatability = 1.84 %",
      "declared": false,
      "passed": true,
-     "note": "The console's TE ends at 300 ms: 4 of the 12 measured echo times are not served."
+     "note": "The console's TE ends at 300 ms: 4 of the 12 measured echo times are not served.",
+     "kind": "form"
     },
     {
      "id": "M9.2",
@@ -886,7 +948,8 @@
      "tolerance": "≤ 3 × the repeatability = 0.39 %",
      "declared": false,
      "passed": true,
-     "note": ""
+     "note": "",
+     "kind": "form"
     },
     {
      "id": "M9.3",
@@ -900,7 +963,8 @@
      "ceiling": 160.0,
      "passed": true,
      "known": null,
-     "note": "A property of the measured phantom, not of the engine: the reference values that the authors of the data set list for these two spheres agree with the fits here (T2 1.45 s and 0.175 s). The engine's plate is the published one."
+     "note": "A property of the measured phantom, not of the engine: the reference values that the authors of the data set list for these two spheres agree with the fits here (T2 1.45 s and 0.175 s). The engine's plate is the published one.",
+     "kind": "object"
     },
     {
      "id": "M9.4",
@@ -914,7 +978,8 @@
      "ceiling": 9.0,
      "passed": true,
      "known": 7,
-     "note": "Reference at 21 °C = Table S2 (20 °C) × (1 + 1.6 % per °C for T2, 2.7 % for T1), the coefficients the phantom paper gives for this array; the article of the data set states the room temperature as about 21 °C."
+     "note": "Reference at 21 °C = Table S2 (20 °C) × (1 + 1.6 % per °C for T2, 2.7 % for T1), the coefficients the phantom paper gives for this array; the article of the data set states the room temperature as about 21 °C.",
+     "kind": "object"
     },
     {
      "id": "M9.5",
@@ -928,7 +993,8 @@
      "ceiling": 4.0,
      "passed": true,
      "known": 7,
-     "note": ""
+     "note": "",
+     "kind": "object"
     },
     {
      "id": "M9.6",
@@ -942,7 +1008,8 @@
      "ceiling": 0.33,
      "passed": true,
      "known": 13,
-     "note": "Median of spheres 1, 2, 3, 4, 5, 6, 7, 8, 9: 1.001; 3 of them lie inside the range the engine draws. Relaxation during the inversion pulse is the usual cause; the pulse of this sequence was not looked up."
+     "note": "Median of spheres 1, 2, 3, 4, 5, 6, 7, 8, 9: 1.001; 3 of them lie inside the range the engine draws. Relaxation during the inversion pulse is the usual cause; the pulse of this sequence was not looked up.",
+     "kind": "object"
     },
     {
      "id": "M9.7",
@@ -956,7 +1023,8 @@
      "ceiling": 1.3,
      "passed": true,
      "known": 14,
-     "note": "Ringing and ghosts of the bright water round the spheres. It biases T2 of a dark sphere upwards, which is why echoes below 4 % of the brightest sphere are not fitted on either side."
+     "note": "Ringing and ghosts of the bright water round the spheres. It biases T2 of a dark sphere upwards, which is why echoes below 4 % of the brightest sphere are not fitted on either side.",
+     "kind": "signal"
     },
     {
      "id": "M9.8",
@@ -967,7 +1035,8 @@
      "tolerance": "≤ 0.5 % (a single-echo spin echo and an inversion recovery at TR 8 s do not depend on B1 to first order)",
      "declared": false,
      "passed": true,
-     "note": ""
+     "note": "",
+     "kind": "engine only"
     }
    ],
    "extracts": [
@@ -984,7 +1053,7 @@
     "The B1 map inside a sphere with short T1 is misread by the mapping method; the fit of the water round the spheres is used."
    ],
    "engine": "mrgym-engine-0.3.0",
-   "date_utc": "2026-12-07"
+   "date_utc": "2026-12-10"
   }
  ],
  "not_run": [

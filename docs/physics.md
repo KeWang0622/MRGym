@@ -99,7 +99,9 @@ with a scan of the same object, and no tissue in a body has been compared at all
 
 - **Where it agrees:** 37 of 37 rows with a tolerance pass, among them inversion-recovery T1 on the NIST plate,
   two-angle T1 on a 2D slice, T2 from a multi-echo spin echo, the echoes of the fat phantom, and diameter and
-  ghosting of the ACR phantom.
+  ghosting of the ACR phantom. 19 of the 37 hold a signal or image of the engine against a measured or published
+  number; the others test the shape of a curve (6), a table or declared value of the package (7), the analysis
+  code (2) or the engine against itself (3): [what the rows compare](physics/measured.md#what-the-rows-compare).
 - **Where it does not:** 23 rows are declared differences, numbers the engine is known to get wrong; the check
   fails when one grows. [Known differences](physics/measured.md#known-differences-from-measurement) says what would
   close each. Among them: no temperature; a default receiver noise too high for a 3 T head array; a console slower

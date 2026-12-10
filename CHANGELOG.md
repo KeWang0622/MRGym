@@ -10,6 +10,26 @@ one measured after it.
 
 Package `0.1.0.dev0`, engine `mrgym-engine-0.3.0`. Not released: no tag, no upload.
 
+### The comparison with measured data says what each row compares
+
+No engine, task, world or verifier changed, and no row of the comparison changed its verdict or its numbers.
+
+- What was asked. [docs/physics/measured.md](docs/physics/measured.md) says that 37 of 37 rows with a tolerance
+  pass. The rows are not of one kind: some hold a signal of the engine against a measurement, others check a table
+  that was transcribed into the package, the analysis code on real data, or the engine against itself.
+- What changed. Every row of the table has a kind (`KINDS` and `KIND` in `tools/measured/run_all.py`), decided
+  from what enters its pass condition or the size of its declared difference: `signal`, `form`, `timing`,
+  `constant`, `tool`, `object`, `engine only`. The stored table holds the kind of each row, and the page has a
+  section "What the rows compare" that names every row under its kind.
+- The counts. Of the 37 rows with a tolerance, 19 hold a signal or image of the engine against a measured or
+  published number, 6 test the shape of a curve, 7 a table or constant of the package, 2 the analysis code, and 3
+  the engine against itself. Of the 23 declared differences, 9 are of a signal, 6 of a table or constant, 2 of the
+  console's timing, 5 lie in the measured object or session, and 1 states a number of the engine for which no
+  measurement was found.
+- Who decided the kinds. They were assigned from the code of each row by a language model and assigned again by a
+  second instance in a new context that did not see the first labels. 58 of the 60 labels were equal; the two
+  others (M6.11, M9.6) were decided by reading what enters the size of the row. No MR physicist has reviewed them.
+
 ### Seven more tasks are not admitted any more (status `practice`); four admitted tasks list a second route
 
 The audit that the entry below names as not done was done for every admitted task. No task, world, verifier or task

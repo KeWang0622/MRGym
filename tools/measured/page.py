@@ -4,7 +4,7 @@ A pure function of the stored table: no engine, no numpy. ``tools/generate.py`` 
 ``tools/measured/run_all.py --write`` writes the table and the page together.
 
 The page is the summary: one line per comparison (what, on which data, which rows pass, which are declared
-differences), the list of known differences with their numbers, and the cached extracts. The rows themselves
+differences), the rows by what they compare, the list of known differences with their numbers, and the cached extracts. The rows themselves
 (measurement with spread and n, engine, difference, tolerance, note) are in the stored table and are printed by
 ``python tools/measured/run_all.py``.
 """
@@ -38,6 +38,10 @@ def declared_cell(rows) -> str:
     return ", ".join(one(q) for q in rows)
 
 
+def kind_cell(rows) -> str:
+    return f"{len(rows)}: {_ids(rows)}" if rows else "-"
+
+
 def markdown(t: dict) -> str:
     s = t["sessions"]
     rows = [q for r in t["rungs"] for q in r["rows"]]
@@ -50,7 +54,7 @@ def markdown(t: dict) -> str:
            f"Engine `{t['engine']}`. **What is shown:** statistics of images and signals from public phantom sessions on real scanners ({s['m6']} scanners with the "
            f"ACR phantom, {s['m1']} T1 maps of the NIST plate from the ISMRM 2020 challenge, {s['m8']} acquisitions of a fat-water phantom, {s['m7']} session with a gel "
            f"sphere, {s['m9']} session with the NIST T2 plate as raw data, and published phantom measurements), each next to the engine's own model of the same protocol, "
-           "analysed with the same estimator. **What is not shown:** a scan of this console's sequences on one physical object. No image of the six console "
+           "analysed with the same estimator; [what the rows compare](#what-the-rows-compare) says which rows are of that kind. **What is not shown:** a scan of this console's sequences on one physical object. No image of the six console "
            "sequences has been compared pixel by pixel with a scan of the same object (rung M14); the rows compare region signals, fitted values and image statistics.", "",
            f"**State of this table:** {len(tested) - len(failed)} of {len(tested)} rows with a tolerance pass"
            + (f" (failed: {', '.join(failed)})" if failed else "") + f"; {len(declared)} declared differences"
@@ -71,6 +75,14 @@ def markdown(t: dict) -> str:
             "- The page is the summary. The rows are stored in `docs/physics/measured/results.json` and printed by `python tools/measured/run_all.py`."]
     out += [f"- {', '.join(fetch_only)}: the licence of the source is unclear, so nothing of it is stored; the rung runs with `--fetch` only, and without it the rows of its "
             "last run are kept."] if fetch_only else []
+    signal = [q for q in tested if q["kind"] == "signal"]
+    out += ["", "## What the rows compare", "",
+            f"A row that passes says different things for different kinds of row. Of the {len(tested)} rows with a tolerance, {len(signal)} hold a signal or image "
+            "of the engine against a measured or published number; the others test the shape of a curve, a table or constant of the package, the analysis code, or the engine "
+            "against itself. The kind of a row is decided from what enters its pass condition (`KIND` in `tools/measured/run_all.py`).", "",
+            "| Kind | What is compared | Rows with a tolerance | Declared differences |", "|---|---|---|---|"]
+    out += [f"| {kind} | {what[0].upper() + what[1:]} | {kind_cell([q for q in tested if q['kind'] == kind])} | {kind_cell([q for q in declared if q['kind'] == kind])} |"
+            for kind, what in t["kinds"].items()]
     out += ["",
             "Regenerate: `python tools/measured/run_all.py --write`. Check: `python tools/measured/run_all.py --check`. Rebuild the cached extracts from the public "
             "originals (about 0.7 GB of downloads into a folder outside the repository): `python tools/measured/run_all.py --fetch --cache DIR --write`.", "",

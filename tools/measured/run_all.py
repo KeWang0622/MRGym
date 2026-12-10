@@ -29,6 +29,10 @@ Rungs
   M7   gel sphere: product inversion-recovery and spin-echo series
   M9   NIST T2 plate from raw k-space: spin echo at 12 TE, inversion recovery at 11 TI, B1 map
 
+What a row compares differs from row to row (``KINDS``, ``KIND``): a signal of the engine against a measurement, the
+shape of a curve, the console's timing, a table or constant of the package, the analysis code alone, a property of
+the measured object, or the engine against itself. The page counts the rows by kind.
+
 A stored table is stale when its engine id is not the engine's, when a cached extract is not the one it was computed
 from, when the tissue table has changed since M5 was fetched, or when the rows of this run differ from the stored ones.
 """
@@ -88,6 +92,29 @@ def declared(id, quantity, measured, engine, difference, size, known, note=""):
     grow past ``CEILINGS[id]``; ``known`` is its line in the list of known differences (None: about the object)."""
     return dict(id=id, quantity=quantity, measured=measured, engine=engine, difference=difference, tolerance="declared difference", declared=True,
                 size=float(size), ceiling=float(CEILINGS[id]), passed=bool(size <= CEILINGS[id]), known=known, note=note)
+
+
+# What a row compares. "A row passes" says one thing when a signal of the engine is held against a measurement and
+# another when a table of the package is held against the published one, so every row has a kind, decided from what
+# enters its pass condition (or the size of its declared difference), and the page counts the rows by kind.
+KINDS = {
+    "signal": "a number derived from a signal or image that the engine or its design layer computed for the stated protocol, against a measured or published number",
+    "form": "the shape of a curve: measured signals fitted with the form or signal model the engine serves, or the engine run on an object fitted to the same measurement",
+    "timing": "the console's realised timing against published product protocols",
+    "constant": "a table, a constant or a drawn range of the package against the published or measured value; no signal is computed",
+    "tool": "the analysis code applied to measured data, against a published or hand-computed figure; no engine in the row",
+    "object": "what the measured object or session shows and the engine does not hold; the size does not depend on a signal of the engine",
+    "engine only": "the engine against itself, or the engine's number stated; a measured quantity is an input or is quoted beside it",
+}
+KIND = {id: kind for kind, ids in {
+    "signal": "M1.1 M1.2 M1.3 M1.5 M1.6 M2.1 M2.2 M2b.1 M2b.2 M3b.1 M3b.2 M3b.3 M3b.4 M3b.5 M3b.6 M4.3 M6.2 M6.3 M6.4 M6.5 M6.6 M6.7 M6.8 M6.9 M6.10 M6.11 M7.5 M9.7",
+    "form": "M7.2 M7.3 M8.1 M8.2 M9.1 M9.2",
+    "timing": "M0.6 M0.7",
+    "constant": "M0.1 M0.2 M0.3 M0.4 M0.5 M0.8 M4.1 M4.2 M5.1 M5.2 M6.1 M7.4 M8.3",
+    "tool": "M6.13 M7.1",
+    "object": "M6.12 M9.3 M9.4 M9.5 M9.6",
+    "engine only": "M1.4 M2.3 M3b.7 M9.8",
+}.items() for id in ids.split()}
 
 
 def load(name):
@@ -1170,10 +1197,11 @@ def main(argv=None):
         results.append(r)
         print(f"== {r['rung']}. {r['title']}" + (" (as stored: runs with --fetch only)" if r.get("fetch_only") and db is None else ""))
         for q in r["rows"]:
+            q["kind"] = KIND[q["id"]]
             mark = ("decl" if q["passed"] else "GREW") if q["declared"] else ("ok  " if q["passed"] else "FAIL")
-            print(f"   {q['id']:6s} {mark}  {q['quantity'][:88]:88s} | {q['difference'][:70]}")
+            print(f"   {q['id']:6s} {mark}  {q['kind']:11s} {q['quantity'][:88]:88s} | {q['difference'][:70]}")
     table = dict(schema="mrgym-measured/1", engine=mrgym.ENGINE_ID, command="python tools/measured/run_all.py --write", tool=tool_digest(), extracts=extract_digests(),
-                 sources=source_rows(), rungs=results,
+                 sources=source_rows(), kinds=KINDS, rungs=results,
                  not_run=[dict(rung=a_, what=b, state=c) for a_, b, c in LADDER_NOT_RUN], known=known_list(results),
                  sessions=dict(m6=load("acr")["scanners"], m1=load("rrsg")["used"], m8=len(load("pdff")["acquisitions"]), m7=1, m9=1))
     failed = [q["id"] for r in results for q in r["rows"] if not q["declared"] and not q["passed"]]
