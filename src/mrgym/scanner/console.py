@@ -1127,9 +1127,22 @@ def header(pl):
 
 
 def request_of(realised):
-    """The protocol request that reproduces a realised protocol (used by replay)."""
+    """The protocol request that reproduces a realised protocol (used by replay).
+
+    A value that the console set itself can lie beyond the range of a request: the shortest echo time of a long
+    echo-planar train is longer than the longest echo time that may be asked for. A request beyond the range is
+    refused, so such a value was never asked for; the request that reproduces it leaves it to the console
+    (``"min"``), as the request of the scan did."""
     spec = REGISTRY[realised["sequence"]].parameters
-    return dict({k: v for k, v in realised.items() if k in spec and v is not None}, sequence=realised["sequence"])
+    out = {}
+    for k, v in realised.items():
+        if k not in spec or v is None:
+            continue
+        lo, hi, kind, default = spec[k]
+        if default == MIN and kind in ("f", "i") and not lo <= v <= hi:
+            v = MIN
+        out[k] = v
+    return dict(out, sequence=realised["sequence"])
 
 
 def protocol_schema(exam=None, brief=False):
