@@ -311,6 +311,27 @@ def test_a_row_whose_settings_file_held_more_lines_is_named_where_the_page_says_
     assert lines.index(said[0]) < lines.index("## Summary")                               # under "How to repeat a row"
 
 
+def test_planned_episodes_without_a_record_are_named_with_their_cause_and_how_they_count(generate, monkeypatch):
+    data = _registry_file()
+    _serve(monkeypatch, generate, data)
+    assert "Episodes without a record" not in generate.baselines_page()                  # no such row: no paragraph
+    info = data["model_info"][data["models"][0]]
+    gap = dict(episodes=6, reason="context_length", context_tokens=131072, counted_as="not_passed")
+    info["not_completed"] = dict(gap)
+    lines = generate.baselines_page().splitlines()
+    said = [ln for ln in lines if "Episodes without a record" in ln]
+    assert said == [f"- **Episodes without a record.** 6 of the {info['episodes']:,} planned episodes of {info['name']} (thinking "
+                    f"{info['thinking']}) have no completed record: the conversation reached the context length of the model server "
+                    "(131,072 tokens) before the episode ended. They count as not passed: the pass rate of a level is over its "
+                    f"{data['episodes_per_cell']} planned episodes, and the interval of a level with such an episode is formed with it as "
+                    "not passed."]
+    assert lines.index("## What was played") < lines.index(said[0]) < lines.index("## How to repeat a row")
+    for other in (dict(reason="another reason"), dict(counted_as="left out"), dict(episodes=0), dict(episodes=info["episodes"])):
+        info["not_completed"] = dict(gap, **other)                                        # a reason or a rule the page has no words for
+        with pytest.raises(SystemExit, match="not_completed"):
+            generate.baselines_page()
+
+
 def test_the_generated_text_breaks_no_reporting_rule_but_the_one_on_typed_numbers(generate, monkeypatch):
     """R1 asks that a rate in hand-written text comes from a result file; the block and the page are generated from
     one, and the generator's own check leaves generated text out for that reason. No other rule is broken: no
@@ -412,6 +433,9 @@ def test_the_stored_file_names_models_and_holds_no_name_of_a_machine_or_a_run(ge
         assert set(info["ended_by_limit"]) <= set(generate.LIMITS), label
         assert all(0 <= v["passed"] <= v["episodes"] for v in info["ended_by_limit"].values()), label
         assert info["episodes"] == n * sum(label in r["passed"] for r in data["rows"]) >= sum(v["episodes"] for v in info["ended_by_limit"].values())
+        gap = info.get("not_completed")                       # planned episodes without a completed record: few, with a cause the page has words for
+        assert gap is None or (0 < gap["episodes"] <= info["episodes"] - sum(v["episodes"] for v in info["ended_by_limit"].values())
+                               and gap["reason"] in generate.NOT_COMPLETED and gap["counted_as"] == "not_passed"), label
     with open(os.path.join(ROOT, "integrations", "verl", "node", "models.json"), encoding="utf-8") as f:
         profiles = json.load(f)["profiles"]
     assert all(info["profile"] in profiles and profiles[info["profile"]]["hf_id"] == info["hf_id"] for info in data["model_info"].values())

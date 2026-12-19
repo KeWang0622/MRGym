@@ -175,7 +175,7 @@
     "weights: tensor parallel 1 is the recipe's; two servers are this file's choice (41 GB of host memory each in 16-bit); more servers and tensor parallel above 1 were not found in a source",
     "serve.variants: speculative decoding and --language-model-only are the recipe's switches; the fallback order is this file's"
    ],
-   "note": "Tool calling of the open weights: the card does not state it; the serving recipe it links does, with the qwen4 parsers on both front ends. The context is requested at the calibration's 262144, not at the native 1048576. The card's min_p 0, repetition_penalty 1 and (thinking) presence_penalty 0 are the server's neutral values and are not sent. Run on a node: the serve smoke passed on 2026-12-05; on 2026-12-06 the nightly wheel installed with uv on the node image and eight servers of tensor parallel 1 (SERVE_PORTS and SERVE_GPUS set to eight ports and cards instead of this profile's two) played 7,500 episodes."
+   "note": "Tool calling of the open weights: the card does not state it; the serving recipe it links does, with the qwen4 parsers on both front ends. The context is requested at the calibration's 262144, not at the native 1048576. The card's min_p 0, repetition_penalty 1 and (thinking) presence_penalty 0 are the server's neutral values and are not sent. Run on a node: the serve smoke passed on 2026-12-05; on 2026-12-06 the nightly wheel installed with uv on the node image and eight servers of tensor parallel 1 (SERVE_PORTS and SERVE_GPUS set to eight ports and cards instead of this profile's two) played 7,500 episodes with thinking off; on 2026-12-17 the same layout played 7,500 episodes with thinking low."
   },
   "gemma-4-31b-it": {
    "hf_id": "google/gemma-4-31B-it",
@@ -274,7 +274,7 @@
     "max_model_len: the recipe pins 131072 and says to raise it only where the server accepts it; the card states 256K",
     "weights: no 8-bit variant of the publisher was found (the recipe lists a third-party one)"
    ],
-   "note": "An encoder-free architecture of its own (gemma4_unified); the recipe names a Docker image tag for it besides the version floor. Run on a node on 2026-12-06: eight servers of tensor parallel 1 played 7,500 episodes."
+   "note": "An encoder-free architecture of its own (gemma4_unified); the recipe names a Docker image tag for it besides the version floor. Run on a node on 2026-12-06 (thinking off) and from 2026-12-17 to 2026-12-18 (thinking on): eight servers of tensor parallel 1 played 7,500 episodes with thinking off. With thinking on, 7,494 of the 7,500 planned episodes have a completed record; in the other 6 the conversation reached the context of 131072 tokens."
   },
   "muse-glimmer-30b": {
    "hf_id": "meta-models/Muse-Glimmer-30B",
@@ -322,11 +322,11 @@
     "sampling": ["muse-card"]
    },
    "unverified": [
-    "thinking: no way to turn reasoning off is documented; the lowest level is low. The card sets the level by a line of the system prompt, the template writes that line from its argument reasoning_strength: that the server default reaches it was not run",
+    "thinking: no way to turn reasoning off is documented; the lowest level is low. The card sets the level by a line of the system prompt, the template writes that line from its argument reasoning_strength: the row at low was played with the server default set to low; no other level was run, so that the level changes the replies was not tested",
     "sampling.non_thinking: there is no non-thinking mode",
-    "weights: eight servers of tensor parallel 1; not run. No 8-bit variant of the publisher was found (the recipe lists a third-party one)"
+    "weights: no 8-bit variant of the publisher was found (the recipe lists a third-party one)"
    ],
-   "note": "The model writes tool calls and reasoning as channel messages; the two parsers must be used together. Its template refuses a tool call whose arguments are not a mapping."
+   "note": "The model writes tool calls and reasoning as channel messages; the two parsers must be used together. Its template refuses a tool call whose arguments are not a mapping. Run on a node from 2026-12-17 to 2026-12-18 at thinking low: eight servers of tensor parallel 1 played 7,500 episodes. In 13 episodes that were read, 133 of 446 replies hold reasoning text; the usage the server reports counts no reasoning tokens in any of the 7,500 episodes."
   },
   "gpt-oss-120b": {
    "hf_id": "openai/gpt-oss-120b",
@@ -375,9 +375,9 @@
    "unverified": [
     "sampling: neither the card nor generation_config.json states a sampler; only temperature 1.0 is sent and the server's neutral values apply (top-p 1, no top-k)",
     "thinking: reasoning cannot be turned off (the server refuses reasoning_effort none); the level is a field of every request, not a server default",
-    "weights: the published weights are 4-bit (MXFP4) experts; there is no 16-bit variant and no separate 8-bit one. The size of the served files without original/ and metal/ was not measured; the card says they fit one 80 GB card. Eight servers of tensor parallel 1; not run"
+    "weights: the published weights are 4-bit (MXFP4) experts; there is no 16-bit variant and no separate 8-bit one. The size of the served files without original/ and metal/ was not measured; the card says they fit one 80 GB card"
    ],
-   "note": "Text only. The recipe states that function calling supports tool_choice auto only, which is what the harness sends."
+   "note": "Text only. The recipe states that function calling supports tool_choice auto only, which is what the harness sends. Run on a node on 2026-12-17 (thinking low) and 2026-12-18 (thinking medium): eight servers of tensor parallel 1 played 7,500 episodes at each of the two levels."
   },
   "qwen3.5-9b": {
    "hf_id": "Qwen/Qwen3.5-9B",
@@ -482,7 +482,7 @@
     "trust_remote_code: the card's commands do not pass it, the recipe's do; it is left off",
     "weights: the card and the recipe serve the 16-bit weights with tensor parallel 8 on 8 cards. Two servers of tensor parallel 4 are this file's choice (62.5 GB of weights on each 141 GB card). The 8-bit repository exists; its size was not read"
    ],
-   "note": "The sampler is the card's set for general tasks in each mode; the model's generation_config.json holds another one (temperature 0.6), which an explicit sampler overrides. Run on a node on 2026-12-06: two servers of tensor parallel 4 played 7,500 episodes."
+   "note": "The sampler is the card's set for general tasks in each mode; the model's generation_config.json holds another one (temperature 0.6), which an explicit sampler overrides. Run on a node on 2026-12-06 (thinking off) and from 2026-12-18 to 2026-12-19 (thinking on): two servers of tensor parallel 4 played 7,500 episodes at each of the two thinking levels."
   }
  }
 }

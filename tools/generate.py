@@ -215,6 +215,9 @@ Z95, ALPHA = 1.96, 0.05          # the normal quantile of a two-sided 95 % inter
 HALF = (0.4, 0.6)                # pass rates "about one half": where the page reads the width of one level's interval
 # how an episode ends without an accepted delivery (``mrgym.agents.runner.STOP_REASONS``), and the page's column for it
 LIMITS = dict(truncated="Tool-call limit", rejected_call_limit="Rejected-call limit", no_tool_calls="Replies without a tool call")
+# why a planned episode has no completed record (``model_info[label]["not_completed"]["reason"]``), in the page's words
+NOT_COMPLETED = dict(context_length="the conversation reached the context length of the model server ({context_tokens:,} tokens) before "
+                                    "the episode ended")
 
 
 def _baselines_more_settings(data):
@@ -225,6 +228,25 @@ def _baselines_more_settings(data):
     rows = "; ".join(f"{label}: " + ", ".join(f'`{k}="{v}"`' for k, v in settings.items()) for label, settings in more)
     return [f"{len(more)} of the {len(data['models'])} rows had more lines in the settings file. They set the number of model servers on the "
             f"node, not what is sent to the model: {rows}.", ""]
+
+
+def _baselines_not_completed(data):
+    """The paragraph on planned episodes without a completed record, one sentence per row that has some; nothing when
+    there is none. A reason or a rule the page has no words for stops the generator."""
+    out = []
+    for label in data["models"]:
+        info = data["model_info"][label]
+        gap = info.get("not_completed")
+        if not gap:
+            continue
+        if gap.get("reason") not in NOT_COMPLETED or gap.get("counted_as") != "not_passed" or not 0 < gap["episodes"] < info["episodes"]:
+            raise SystemExit(f"{BASELINES}: {label}: not_completed {gap}; known reasons: {', '.join(NOT_COMPLETED)}, counted_as not_passed")
+        out.append(f"{gap['episodes']} of the {info['episodes']:,} planned episodes of {info['name']} (thinking {info['thinking']}) have no completed record: "
+                   f"{NOT_COMPLETED[gap['reason']].format(**gap)}.")
+    if not out:
+        return []
+    return [f"- **Episodes without a record.** {' '.join(out)} They count as not passed: the pass rate of a level is over its "
+            f"{data['episodes_per_cell']} planned episodes, and the interval of a level with such an episode is formed with it as not passed."]
 
 
 def baselines_data():
@@ -238,6 +260,8 @@ def baselines_data():
          "model_info": {"<label>": {"name": "...", "profile": "...", "hf_id": "...", "thinking": "off",
                                     "thinking_set_by": {"chat_template_kwargs": {...}}, "sampler": {"temperature": 1.0, ...},
                                     "episodes": 7500, "ended_by_limit": {"truncated": {"episodes": 5, "passed": 0}, ...},
+                                    "not_completed": {"episodes": 6, "reason": "context_length", "context_tokens": 131072,
+                                                      "counted_as": "not_passed"},
                                     "more_settings": {"SERVE_PORTS": "..."}}},
          "fingerprints": {"Scanner/NoWrap-v1": "<the fingerprint of the id that is stored in the code that played the rows>", ...},
          "rows": [{"id": "Scanner/NoWrap-v1", "level": 2, "passed": {"<label>": 7, ...}, "se": {"<label>": 0.026, ...}}, ...]}
@@ -245,7 +269,11 @@ def baselines_data():
     A label is a model name with its thinking level. ``se`` is the standard error of the level's pass rate with the
     object as the unit: the width of the 95 % interval over objects that ``mrgym calibrate`` reports, / (2 x 1.96).
     ``ended_by_limit`` counts, per stop reason of ``mrgym.agents.runner`` (the keys of ``LIMITS``), the completed
-    episodes of the model that ended without an accepted delivery, and the passes among them. ``more_settings`` (optional)
+    episodes of the model that ended without an accepted delivery, and the passes among them. ``episodes`` is the
+    number of planned episodes. ``not_completed`` (optional) is there when some of them have no completed record:
+    how many, why (a key of ``NOT_COMPLETED``, with the fields its sentence names) and how they are counted; the only
+    rule is ``not_passed``: ``passed`` holds the passes of the completed episodes, a rate is over the planned
+    episodes, and ``se`` of a level with such an episode is formed with it as not passed. ``more_settings`` (optional)
     holds the lines the settings file of that row had besides the ones every row has."""
     raw = _read(BASELINES)
     return None if raw is None else json.loads(raw)
@@ -435,6 +463,7 @@ def baselines_page():
            f"user message, the tools of the task. A reply holds at most {reply:,} tokens, thinking included, and at most "
            f"{runner.MAX_CALLS_PER_TURN} tool calls; the task text states the reply limit. The number of replies has no limit.",
            "- **Reward.** 1 when the delivered result passes on the hidden object, else 0. The pass rate of a level is passes / episodes.",
+           *_baselines_not_completed(data),
            f"- **Engine and date.** Played on {_baselines_engine(data, ', the engine this package serves')}. The last row finished on "
            f"{data['date_utc']} (UTC).", "",
            "## How to repeat a row", "",
